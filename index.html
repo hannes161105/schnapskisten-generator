@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kurzer Prozess – Raster-Generator für Kurze</title>
+<title>Schnapskisten Generator</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -60,8 +60,8 @@ td.n,th.n{text-align:right;white-space:nowrap}
 </head>
 <body>
 <header class="top">
- <h1>Kurzer Prozess</h1>
- <p><b>Der Raster-Generator für Kurze-Kisten.</b> Innenmaße der Kiste und der Flasche eingeben: Das Raster wird so berechnet, dass möglichst viele Kurze reinpassen, sitzt passgenau in der Kiste und wird so aufgeteilt, dass jedes Teil auf das Druckbett passt. Der Download enthält die fertigen STL-Dateien.</p>
+ <h1>Schnapskisten Generator</h1>
+ <p>Innenmaße der Kiste und der Flasche eingeben: Das Raster wird so berechnet, dass möglichst viele Kurze reinpassen, sitzt passgenau in der Kiste und wird so aufgeteilt, dass jedes Teil auf das Druckbett passt. Der Download enthält die fertigen STL-Dateien.</p>
 </header>
 <main class="wrap">
  <form id="f" autocomplete="off">
@@ -202,7 +202,7 @@ function stl(g){
   if(!solid(i,j-1))q([x0,y0,0],[x1,y0,0],[x1,y0,h],[x0,y0,h]);
   if(!solid(i,j+1))q([x0,y1,0],[x0,y1,h],[x1,y1,h],[x1,y1,0]);}
  const buf=new ArrayBuffer(84+50*T.length),dv=new DataView(buf);
- const hd='Kurzer Prozess';for(let i=0;i<hd.length;i++)dv.setUint8(i,hd.charCodeAt(i));
+ const hd='Schnapskisten Generator';for(let i=0;i<hd.length;i++)dv.setUint8(i,hd.charCodeAt(i));
  dv.setUint32(80,T.length,true);let o=84;
  for(const t of T){const u=[t[1][0]-t[0][0],t[1][1]-t[0][1],t[1][2]-t[0][2]],wv=[t[2][0]-t[0][0],t[2][1]-t[0][1],t[2][2]-t[0][2]];
   let n=[u[1]*wv[2]-u[2]*wv[1],u[2]*wv[0]-u[0]*wv[2],u[0]*wv[1]-u[1]*wv[0]];const l=Math.hypot(...n)||1;n=n.map(x=>x/l);
@@ -225,10 +225,10 @@ $('dlb').addEventListener('click',async()=>{
  const m=$('msg');m.textContent='';if(!plan||!plan.best)return;
  const {types}=parts(),{v,c}=plan,r=s=>String(fmt(s,1)).replace(',','.');
  const files=types.map(t=>({name:`Segment ${t.name} ${t.cn}x${t.r} (${t.n}x drucken).stl`,data:stl(t.g)}));
- const txt=`Kurzer Prozess - Raster-Generator fuer Kurze\n\nKiste innen: ${r(v.L)} x ${r(v.W)} mm, Hoehe ${r(v.H)} mm\nFach: ${r(c)} mm, Wand ${r(v.wall)} mm, Rasterhoehe ${r(v.rh)} mm, Aussenrand: ${v.rand}\n\n`+types.map(t=>`Segment ${t.name}: ${t.cn} x ${t.r} Faecher, ${r(t.sx)} x ${r(t.sy)} mm, ${t.n}x drucken, ca. ${Math.round(t.gr)} g`).join('\n')+
+ const txt=`Schnapskisten Generator\n\nKiste innen: ${r(v.L)} x ${r(v.W)} mm, Hoehe ${r(v.H)} mm\nFach: ${r(c)} mm, Wand ${r(v.wall)} mm, Rasterhoehe ${r(v.rh)} mm, Aussenrand: ${v.rand}\n\n`+types.map(t=>`Segment ${t.name}: ${t.cn} x ${t.r} Faecher, ${r(t.sx)} x ${r(t.sy)} mm, ${t.n}x drucken, ca. ${Math.round(t.gr)} g`).join('\n')+
   `\n\nSegmente so in die Kiste legen wie in der Vorschau.`+`\n\nPlatz fuer ${plan.best.C*plan.best.R} Kurze. Das Raster reicht bis an die Kistenwaende und kann nicht verrutschen.\nDruck: so wie es ist aufs Bett legen, keine Stuetzen, Brim empfohlen.\n`;
  files.push({name:'LIESMICH.txt',data:new TextEncoder().encode(txt)});
- const blob=zip(files),name=`Kurze-Kiste Raster ${Math.round(v.L)}x${Math.round(v.W)}.zip`;
+ const blob=zip(files),name=`Schnapskiste Raster ${Math.round(v.L)}x${Math.round(v.W)}.zip`;
  if(!dl){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);m.textContent='Download gestartet.';return}
  try{await dl.save({filename:name,data:blob});m.textContent='Gespeichert.'}
  catch(e){m.textContent=e&&e.code==='declined'?'Abgebrochen.':(e&&e.code==='rate_limited'?'Kurz warten und nochmal klicken.':'Download hat nicht geklappt.')}

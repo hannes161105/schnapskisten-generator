@@ -1,4 +1,4 @@
-# Kurze-Kisten-Generator
+# Schnapskisten Generator
 
 Rechnet ein filamentsparendes Raster für Schnapsfläschchen (Kurze) passgenau für eine Kiste aus
 und erzeugt die STL-Dateien zum 3D-Druck direkt im Browser (als ZIP).
@@ -8,4 +8,4 @@ und erzeugt die STL-Dateien zum 3D-Druck direkt im Browser (als ZIP).
 - Teile werden automatisch so aufgeteilt, dass sie aufs Druckbett passen
 - Alles läuft lokal im Browser, keine Daten werden verschickt
 
-Öffnen: https://hannes161105.github.io/kurze-kisten-generator/
+Öffnen: https://hannes161105.github.io/schnapskisten-generator/
