@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kurzer Prozess – Raster-Generator für Kurze</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: Werkstatt-Werkzeug, knapp und technisch, Ergebnis zuerst
+   IDEA: eine Bauzeichnung von oben auf die Kiste, die sich beim Tippen neu zeichnet
+   PICTURE: live Draufsicht der Kiste mit Segmenten, Fächern und Flaschen, große Zahl daneben
+   COLOUR and TYPE: Kräuterlikör-Grün als Fläche, Holz-Kraft als Kiste, Filament-Orange als Akzent; Archivo + Inter
+   LAYOUT: Titel, dann Zeichnung + Ergebnis groß, Eingaben in Gruppen darunter bzw. links, Download unten */
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#0f1a14);--ink:light-dark(#14231a,#e8efe9);--mute:light-dark(#5b6b61,#9fb2a6);
+ --green:light-dark(#1f4a33,#183a29);--green-ink:#eaf3ec;--wood:light-dark(#d9b77e,#a8854f);--wood-d:light-dark(#b8924f,#7d6236);
+ --cell:light-dark(#f6efe2,#1f2a22);--bottle:light-dark(#6b3a1c,#a8643a);--acc:#ff7a1a;--line:light-dark(#d9e2db,#2a3a30);--card:light-dark(#f4f7f4,#16241b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:Archivo,Inter,sans-serif}
+.top{background:var(--green);color:var(--green-ink);padding:clamp(22px,3vw,40px) max(5vw,16px) clamp(20px,3vw,36px)}
+.top h1{margin:0;font-size:clamp(30px,4.4vw,48px);line-height:1.05;font-weight:800;text-wrap:balance}
+.top p{margin:8px 0 0;max-width:62ch;opacity:.88}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(18px,3vw,36px) max(5vw,16px);display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:clamp(18px,3vw,40px)}
+@media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}.result{order:-1}}
+fieldset{border:1px solid var(--line);border-radius:12px;padding:12px 14px 6px;margin:0 0 14px;background:var(--card)}
+legend{font-weight:600;padding:0 6px;font-size:15px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 112px;align-items:center;gap:10px;margin:0 0 8px}
+label{font-size:15px}
+.unit{position:relative}.unit input{padding-right:34px}.unit span{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--mute);font-size:13px;pointer-events:none}
+input,select{width:100%;font:16px Inter,sans-serif;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px;text-align:right}
+select{text-align:left}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.hint{font-size:13px;color:var(--mute);margin:-2px 0 10px}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.main{background:var(--acc);border-color:var(--acc);color:#1b0d02;font-size:17px;padding:0 22px}
+button:disabled{opacity:.5;cursor:not-allowed}
+.result{display:flex;flex-direction:column;gap:16px}
+.head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 28px}
+.big{font-size:clamp(56px,9vw,96px);line-height:.9;font-weight:800;color:var(--green)}
+:root[data-theme=dark] .big{color:#7fd39f}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .big{color:#7fd39f}}
+.big small{font-size:18px;font-weight:600;color:var(--mute);margin-left:8px}
+.facts{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:15px;color:var(--mute)}
+.facts b{color:var(--ink);font-weight:600;white-space:nowrap}
+.fig{position:relative;min-height:340px;aspect-ratio:3/2;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+td.n,th.n{text-align:right;white-space:nowrap}
+.msg{font-size:14px;color:var(--mute);min-height:1.4em}
+.warn{color:#c0392b;font-weight:600}
+.dl{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="top">
+ <h1>Kurzer Prozess</h1>
+ <p><b>Der Raster-Generator für Kurze-Kisten.</b> Innenmaße der Kiste und der Flasche eingeben: Das Raster wird so berechnet, dass möglichst viele Kurze reinpassen, sitzt passgenau in der Kiste und wird so aufgeteilt, dass jedes Teil auf das Druckbett passt. Der Download enthält die fertigen STL-Dateien.</p>
+</header>
+<main class="wrap">
+ <form id="f" autocomplete="off">
+  <div class="presets"><button type="button" data-p="hubi">Hubi (geschätzt)</button><button type="button" data-p="rund">Runde 2-cl-Flasche</button></div>
+  <fieldset><legend>Kiste (innen)</legend>
+   <div class="row"><label for="L">Länge</label><div class="unit"><input id="L" type="number" step="0.5" min="30"><span>mm</span></div></div>
+   <div class="row"><label for="W">Breite</label><div class="unit"><input id="W" type="number" step="0.5" min="30"><span>mm</span></div></div>
+   <div class="row"><label for="H">Höhe bis Deckel</label><div class="unit"><input id="H" type="number" step="0.5" min="10"><span>mm</span></div></div>
+   <p class="hint">Höhe: vom Kistenboden bis zur Innenseite des geschlossenen Deckels.</p>
+  </fieldset>
+  <fieldset><legend>Flasche</legend>
+   <div class="row"><label for="form">Form</label><select id="form"><option value="8">achteckig</option><option value="0">rund</option><option value="4">eckig</option></select></div>
+   <div class="row"><label for="B">Breite</label><div class="unit"><input id="B" type="number" step="0.1" min="5"><span>mm</span></div></div>
+   <div class="row"><label for="FH">Höhe mit Deckel</label><div class="unit"><input id="FH" type="number" step="0.5" min="10"><span>mm</span></div></div>
+   <p class="hint">Bei eckigen Flaschen über die Flächen messen, bei runden den Durchmesser.</p>
+  </fieldset>
+  <fieldset><legend>Druck</legend>
+   <div class="row"><label for="tol">Spiel pro Fach</label><div class="unit"><input id="tol" type="number" step="0.1" min="0"><span>mm</span></div></div>
+   <div class="row"><label for="wall">Wandstärke</label><div class="unit"><input id="wall" type="number" step="0.1" min="0.4"><span>mm</span></div></div>
+   <div class="row"><label for="rh">Rasterhöhe</label><div class="unit"><input id="rh" type="number" step="1" min="3"><span>mm</span></div></div>
+   <div class="row"><label for="rand">Außenrand</label><select id="rand"><option value="offen">offen (wie Tic-Tac-Toe)</option><option value="zu">geschlossen</option></select></div>
+   <div class="row"><label for="gap">Luft zur Kistenwand je Seite</label><div class="unit"><input id="gap" type="number" step="0.5" min="0"><span>mm</span></div></div>
+   <div class="row"><label for="bx">Druckbett X</label><div class="unit"><input id="bx" type="number" step="1" min="50"><span>mm</span></div></div>
+   <div class="row"><label for="by">Druckbett Y</label><div class="unit"><input id="by" type="number" step="1" min="50"><span>mm</span></div></div>
+   <p class="hint">Das Raster reicht immer bis an die Kistenwände (bis auf die Luft), damit es nicht rutscht. Offener Rand: Die Kistenwand ersetzt den Außenrand, das spart Filament. Wandstärke 0,8 mm = 2 Bahnen bei 0,4er-Düse. Spiel aus dem Toleranztest übernehmen.</p>
+  </fieldset>
+ </form>
+ <section class="result" aria-live="polite">
+  <div class="head">
+   <div class="big" id="total">–<small>Kurze</small></div>
+   <div class="facts" id="facts"></div>
+  </div>
+  <div class="fig"><svg id="pic" role="img" aria-label="Draufsicht der Kiste mit Raster"></svg></div>
+  <table class="stack"><thead><tr><th>Teil</th><th>Fächer</th><th class="n">Größe</th><th class="n">Anzahl</th><th class="n">Filament</th></tr></thead><tbody id="parts"></tbody></table>
+  <div class="dl"><button type="button" class="main" id="dlb">STL-Dateien herunterladen (.zip)</button><span class="msg" id="msg"></span></div>
+ </section>
+</main>
+<script>
+{
+const ids=['L','W','H','form','B','FH','tol','wall','rh','rand','gap','bx','by'];
+const P={hubi:{form:8,B:25.2,FH:92,tol:0.2},rund:{form:0,B:26.5,FH:90,tol:0.4}};
+const DEF={L:276,W:176,H:126,form:8,B:25.2,FH:92,tol:0.2,wall:0.8,rh:20,rand:'offen',gap:0.5,bx:220,by:220};
+const $=id=>document.getElementById(id);
+let st={...DEF};try{const s=JSON.parse(localStorage.getItem('kurzeGen2')||'null');if(s)st={...DEF,...s}}catch(e){}
+ids.forEach(k=>{$(k).value=st[k]});
+const num=k=>{if(k==='rand')return $(k).value==='zu'?'zu':'offen';const v=parseFloat($(k).value);return isFinite(v)?v:DEF[k]};
+const fmt=(v,d=1)=>v.toLocaleString('de-DE',{maximumFractionDigits:d,minimumFractionDigits:0});
+let plan=null;
+
+function split(n,k){const a=[];for(let i=0;i<k;i++)a.push(Math.floor(n/k)+(i<n%k?1:0));return a}
+// Achse planen: liefert Segmente [{a,b,walls:[[x0,x1],...],n}] in Kistenkoordinaten (0 = Innenwand)
+function axis(len,k,c,w,gap,open){
+ const La=len-2*gap,p=c+w;let N,segs=[];
+ if(open){N=Math.floor((La+w)/p);if(N<k)return null;let ex=La-(N*c+(N-1)*w);const close=ex>2+w;if(close)ex-=w;const m=gap;
+  const nw=N-1+(close?1:0),wall=i=>[m+i*p+c,m+(i+1)*p];const cnt=split(N,k);let st=gap,idx=0;
+  cnt.forEach((n,j)=>{idx+=n;const last=j==k-1,b=last?len-gap:wall(idx-1)[1];const walls=[];const hi=last?nw:idx;for(let i=idx-n;i<hi;i++)walls.push(wall(i));segs.push({a:st,b,walls,n});st=b});
+  return{N,segs,ex};}
+ N=Math.floor((La-k*w)/p);if(N<k)return null;const cnt=split(N,k),tot=cnt.reduce((s,n)=>s+n*p+w,0);let x=(len-tot)/2;
+ cnt.forEach((n,j)=>{const walls=[];for(let i=0;i<=n;i++)walls.push([x+i*p,x+i*p+w]);segs.push({a:j==0?gap:x,b:j==k-1?len-gap:x+n*p+w,walls,n});x+=n*p+w});
+ return{N,segs,ex:0};
+}
+function compute(){
+ const v={};ids.forEach(k=>v[k]=num(k));
+ const c=v.B+v.tol,w=v.wall,open=v.rand==='offen';let best=null;
+ for(let k=1;k<=8;k++)for(let m=1;m<=8;m++){
+  const X=axis(v.L,k,c,w,v.gap,open),Y=axis(v.W,m,c,w,v.gap,open);if(!X||!Y)continue;
+  const sx=Math.max(...X.segs.map(s=>s.b-s.a)),sy=Math.max(...Y.segs.map(s=>s.b-s.a));
+  if(!((sx<=v.bx&&sy<=v.by)||(sx<=v.by&&sy<=v.bx)))continue;
+  const sc=X.N*Y.N*100-k*m;if(!best||sc>best.sc)best={k,m,C:X.N,R:Y.N,X,Y,sc};
+ }
+ plan={v,c,w,open,best};
+}
+// Segment -> Gitter (relativ), Fläche, Signatur
+function geo(sx,sy){
+ const xs=new Set([0,sx.b-sx.a]),ys=new Set([0,sy.b-sy.a]);
+ const wx=sx.walls.map(([p,q])=>[p-sx.a,q-sx.a]),wy=sy.walls.map(([p,q])=>[p-sy.a,q-sy.a]);
+ wx.forEach(([p,q])=>{xs.add(p);xs.add(q)});wy.forEach(([p,q])=>{ys.add(p);ys.add(q)});
+ const r=v=>Math.round(v*1000)/1000,X=[...xs].map(r).sort((a,b)=>a-b),Y=[...ys].map(r).sort((a,b)=>a-b);
+ const inW=(ws,a,b)=>ws.some(([p,q])=>a>=r(p)-1e-6&&b<=r(q)+1e-6);
+ const fx=X.slice(0,-1).map((a,i)=>inW(wx,a,X[i+1])),fy=Y.slice(0,-1).map((a,i)=>inW(wy,a,Y[i+1]));
+ let area=0;for(let i=0;i<fx.length;i++)for(let j=0;j<fy.length;j++)if(fx[i]||fy[j])area+=(X[i+1]-X[i])*(Y[j+1]-Y[j]);
+ return{X,Y,fx,fy,area,sig:X.join(',')+'|'+Y.join(',')+'|'+fx.join('')+fy.join('')};
+}
+function parts(){
+ const {best:b,v}=plan,map=new Map(),seg=[];
+ b.Y.segs.forEach(sy=>b.X.segs.forEach(sx=>{const g=geo(sx,sy);seg.push({sx,sy,g});
+  if(!map.has(g.sig))map.set(g.sig,{g,cn:sx.n,r:sy.n,n:0,w:sx.b-sx.a,h:sy.b-sy.a});map.get(g.sig).n++;}));
+ const types=[...map.values()].map((t,i)=>({...t,name:String.fromCharCode(65+i),sx:t.w,sy:t.h,gr:t.g.area*v.rh/1000*1.24}));
+ return{types,seg};
+}
+function draw(){
+ const s=$('pic'),Wd=s.clientWidth,Hd=s.clientHeight;if(!plan)return;const {v,best,c,w}=plan;
+ const pad=24,sc=Math.min((Wd-2*pad)/(v.L+24),(Hd-2*pad)/(v.W+24)),ox=(Wd-(v.L+24)*sc)/2,oy=(Hd-(v.W+24)*sc)/2;
+ const X=x=>ox+(x+12)*sc,Y=y=>oy+(y+12)*sc;
+ let o=`<rect x="${ox}" y="${oy}" width="${(v.L+24)*sc}" height="${(v.W+24)*sc}" rx="6" fill="var(--wood)" stroke="var(--wood-d)"/>`+
+  `<rect x="${X(0)}" y="${Y(0)}" width="${v.L*sc}" height="${v.W*sc}" fill="var(--cell)" stroke="var(--wood-d)"/>`;
+ if(best){const {seg}=parts();const fr=v.form;
+  // Flaschen in Fachmitten
+  const cent=A=>{const out=[];A.segs.forEach(s=>{const e=[s.a,...s.walls.flat(),s.b].sort((a,b)=>a-b);});return out};
+  const mids=(A,len)=>{const ws=A.segs.flatMap(s=>s.walls).sort((a,b)=>a[0]-b[0]);const e=[[-1e9,v.gap],...ws,[len-v.gap,1e9]],pts=[];
+   for(let i=0;i<e.length-1;i++){const g=e[i+1][0]-e[i][1];if(g>c*0.9&&g<c+3)pts.push((e[i][1]+e[i+1][0])/2)}return pts};
+  const mx=mids(best.X,v.L),my=mids(best.Y,v.W);
+  mx.forEach(cxm=>my.forEach(cym=>{const cx=X(cxm),cy=Y(cym),r=v.B/2*sc;
+    if(fr==0)o+=`<circle cx="${cx}" cy="${cy}" r="${r}" fill="var(--bottle)"/>`;else{const n=fr,a=Math.PI/n,R=r/Math.cos(a);let pts='';for(let q=0;q<n;q++){const t=a+q*2*a;pts+=`${cx+R*Math.cos(t)},${cy+R*Math.sin(t)} `}o+=`<polygon points="${pts}" fill="var(--bottle)"/>`}
+    o+=`<circle cx="${cx}" cy="${cy}" r="${r*.36}" fill="none" stroke="#fff" stroke-opacity=".35"/>`}));
+  // Wände
+  seg.forEach(({sx,sy})=>{const ww=Math.max(1.6,w*sc);
+   sx.walls.forEach(([p,q])=>{o+=`<rect x="${X(p)}" y="${Y(sy.a)}" width="${Math.max(ww,(q-p)*sc)}" height="${(sy.b-sy.a)*sc}" fill="var(--acc)"/>`});
+   sy.walls.forEach(([p,q])=>{o+=`<rect x="${X(sx.a)}" y="${Y(p)}" width="${(sx.b-sx.a)*sc}" height="${Math.max(ww,(q-p)*sc)}" fill="var(--acc)"/>`});
+   o+=`<rect x="${X(sx.a)}" y="${Y(sy.a)}" width="${(sx.b-sx.a)*sc}" height="${(sy.b-sy.a)*sc}" fill="none" stroke="var(--ink)" stroke-opacity=".35" stroke-dasharray="4 4"/>`;});
+  if(Wd>520)o+=`<text x="${X(v.L/2)}" y="${oy+12*sc-6}" text-anchor="middle" font-size="13" fill="var(--ink)">${fmt(v.L)} mm</text><text transform="translate(${ox+12*sc-6},${Y(v.W/2)}) rotate(-90)" text-anchor="middle" font-size="13" fill="var(--ink)">${fmt(v.W)} mm</text>`;
+ }else o+=`<text x="${Wd/2}" y="${Hd/2}" text-anchor="middle" font-size="16" fill="var(--ink)">Kein Raster möglich – Maße prüfen</text>`;
+ s.innerHTML=o;
+}
+function render(){
+ compute();const {best,v,c,open}=plan;
+ try{const s={};ids.forEach(k=>s[k]=num(k));localStorage.setItem('kurzeGen2',JSON.stringify(s))}catch(e){}
+ if(!best){$('total').innerHTML='0<small>Kurze</small>';$('facts').innerHTML='<span class="warn">Passt nicht: Kiste zu klein oder Druckbett zu klein.</span>';$('parts').innerHTML='';$('dlb').disabled=true;draw();return}
+ const {types}=parts(),up=best.C*best.R,tot=up,g=types.reduce((a,t)=>a+t.gr*t.n,0);
+ $('total').innerHTML=`${tot}<small>Kurze</small>`;
+ const ex=Math.max(best.X.ex,best.Y.ex)/2;
+ const top=v.H-v.FH;$('facts').innerHTML=`<span>Raster <b>${best.C} × ${best.R}</b></span>`+
+  (top>=0?`<span>Platz über den Flaschen <b>${fmt(top,0)} mm</b></span>`:'')+
+  `<span>Fach <b>${fmt(c,2)} mm</b></span><span>Filament <b>≈ ${fmt(g,0)} g</b></span>`+
+  (open&&ex>0.5?`<span>Leerer Streifen <b>${fmt(Math.max(best.X.ex,best.Y.ex),0)} mm</b></span>`:'')+(v.FH>v.H?`<span class="warn">Flasche ist höher als die Kiste – Deckel geht nicht zu!</span>`:'');
+ $('parts').innerHTML=types.map(t=>`<tr><td>Segment ${t.name}</td><td>${t.cn} × ${t.r}</td><td class="n">${fmt(t.sx)} × ${fmt(t.sy)} × ${fmt(v.rh)} mm</td><td class="n">${t.n}×</td><td class="n">≈ ${fmt(t.gr,0)} g</td></tr>`).join('');
+ $('dlb').disabled=false;draw();
+}
+// ---- STL: Raster als Gitter aus Zellen, wasserdicht ----
+function stl(g){
+ const h=plan.v.rh,xs=g.X,ys=g.Y,nx=xs.length-1,ny=ys.length-1,solid=(i,j)=>i>=0&&j>=0&&i<nx&&j<ny&&(g.fx[i]||g.fy[j]),T=[];
+ const q=(a,b,cc,d)=>{T.push([a,b,cc],[a,cc,d])};
+ for(let i=0;i<nx;i++)for(let j=0;j<ny;j++){if(!solid(i,j))continue;
+  const x0=xs[i],x1=xs[i+1],y0=ys[j],y1=ys[j+1];
+  q([x0,y0,h],[x1,y0,h],[x1,y1,h],[x0,y1,h]);q([x0,y0,0],[x0,y1,0],[x1,y1,0],[x1,y0,0]);
+  if(!solid(i-1,j))q([x0,y0,0],[x0,y0,h],[x0,y1,h],[x0,y1,0]);
+  if(!solid(i+1,j))q([x1,y0,0],[x1,y1,0],[x1,y1,h],[x1,y0,h]);
+  if(!solid(i,j-1))q([x0,y0,0],[x1,y0,0],[x1,y0,h],[x0,y0,h]);
+  if(!solid(i,j+1))q([x0,y1,0],[x0,y1,h],[x1,y1,h],[x1,y1,0]);}
+ const buf=new ArrayBuffer(84+50*T.length),dv=new DataView(buf);
+ const hd='Kurzer Prozess';for(let i=0;i<hd.length;i++)dv.setUint8(i,hd.charCodeAt(i));
+ dv.setUint32(80,T.length,true);let o=84;
+ for(const t of T){const u=[t[1][0]-t[0][0],t[1][1]-t[0][1],t[1][2]-t[0][2]],wv=[t[2][0]-t[0][0],t[2][1]-t[0][1],t[2][2]-t[0][2]];
+  let n=[u[1]*wv[2]-u[2]*wv[1],u[2]*wv[0]-u[0]*wv[2],u[0]*wv[1]-u[1]*wv[0]];const l=Math.hypot(...n)||1;n=n.map(x=>x/l);
+  for(const x of n){dv.setFloat32(o,x,true);o+=4}for(const p of t)for(const x of p){dv.setFloat32(o,x,true);o+=4}o+=2;}
+ return new Uint8Array(buf);
+}
+// ---- ZIP (ohne Kompression) ----
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc=d=>{let c=0xFFFFFFFF;for(let i=0;i<d.length;i++)c=CRC[(c^d[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+function zip(files){const enc=new TextEncoder(),loc=[],cen=[];let off=0;
+ for(const f of files){const nm=enc.encode(f.name),d=f.data,cr=crc(d);
+  const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint32(14,cr,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nm.length,true);
+  loc.push(new Uint8Array(h.buffer),nm,d);
+  const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint32(16,cr,true);c.setUint32(20,d.length,true);c.setUint32(24,d.length,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+  cen.push(new Uint8Array(c.buffer),nm);off+=30+nm.length+d.length;}
+ const cs=cen.reduce((a,x)=>a+x.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+ return new Blob([...loc,...cen,new Uint8Array(e.buffer)]);}
+let dl=null;
+$('dlb').addEventListener('click',async()=>{
+ const m=$('msg');m.textContent='';if(!plan||!plan.best)return;
+ const {types}=parts(),{v,c}=plan,r=s=>String(fmt(s,1)).replace(',','.');
+ const files=types.map(t=>({name:`Segment ${t.name} ${t.cn}x${t.r} (${t.n}x drucken).stl`,data:stl(t.g)}));
+ const txt=`Kurzer Prozess - Raster-Generator fuer Kurze\n\nKiste innen: ${r(v.L)} x ${r(v.W)} mm, Hoehe ${r(v.H)} mm\nFach: ${r(c)} mm, Wand ${r(v.wall)} mm, Rasterhoehe ${r(v.rh)} mm, Aussenrand: ${v.rand}\n\n`+types.map(t=>`Segment ${t.name}: ${t.cn} x ${t.r} Faecher, ${r(t.sx)} x ${r(t.sy)} mm, ${t.n}x drucken, ca. ${Math.round(t.gr)} g`).join('\n')+
+  `\n\nSegmente so in die Kiste legen wie in der Vorschau.`+`\n\nPlatz fuer ${plan.best.C*plan.best.R} Kurze. Das Raster reicht bis an die Kistenwaende und kann nicht verrutschen.\nDruck: so wie es ist aufs Bett legen, keine Stuetzen, Brim empfohlen.\n`;
+ files.push({name:'LIESMICH.txt',data:new TextEncoder().encode(txt)});
+ const blob=zip(files),name=`Kurze-Kiste Raster ${Math.round(v.L)}x${Math.round(v.W)}.zip`;
+ if(!dl){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);m.textContent='Download gestartet.';return}
+ try{await dl.save({filename:name,data:blob});m.textContent='Gespeichert.'}
+ catch(e){m.textContent=e&&e.code==='declined'?'Abgebrochen.':(e&&e.code==='rate_limited'?'Kurz warten und nochmal klicken.':'Download hat nicht geklappt.')}
+});
+document.querySelectorAll('[data-p]').forEach(b=>b.addEventListener('click',()=>{const p=P[b.dataset.p];for(const k in p)$(k).value=p[k];render()}));
+$('f').addEventListener('input',render);$('f').addEventListener('submit',e=>e.preventDefault());
+const ro=new ResizeObserver(draw);ro.observe($('pic'));
+render();
+(async()=>{try{if(window.claude&&claude.use){dl=await claude.use('downloads')}}catch(e){}})();
+}
+</script>
+</body>
+</html>
