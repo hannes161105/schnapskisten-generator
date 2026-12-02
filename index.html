@@ -65,7 +65,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 </header>
 <main class="wrap">
  <form id="f" autocomplete="off">
-  <div class="presets"><button type="button" data-p="hubi">Hubi (geschätzt)</button><button type="button" data-p="rund">Runde 2-cl-Flasche</button></div>
+  <div class="presets"><button type="button" data-p="hubi">Hubi (gemessen)</button><button type="button" data-p="rund">Runde 2-cl-Flasche</button></div>
   <fieldset><legend>Anzahl Kurze</legend>
    <div class="row"><label for="anz">Wie viele sollen rein?</label><input id="anz" type="number" step="1" min="1" placeholder="max."></div>
    <div class="row"><label for="pos">Freie Fläche</label><select id="pos"><option value="r">rechts</option><option value="l">links</option><option value="t">oben</option><option value="b">unten</option><option value="mv">Mitte, senkrecht (│)</option><option value="mh">Mitte, waagerecht (─)</option><option value="m">keine – Raster mittig mit Stegen</option></select></div>
@@ -107,8 +107,8 @@ td.n,th.n{text-align:right;white-space:nowrap}
 <script>
 {
 const ids=['anz','pos','L','W','H','form','B','FH','tol','wall','rh','rand','gap','bx','by'];
-const P={hubi:{form:8,B:25.2,FH:92,tol:0.2},rund:{form:0,B:26.5,FH:90,tol:0.4}};
-const DEF={anz:'',pos:'r',L:276,W:176,H:126,form:8,B:25.2,FH:92,tol:0.2,wall:0.8,rh:20,rand:'offen',gap:0.5,bx:220,by:220};
+const P={hubi:{form:8,B:25.2,FH:95,tol:0.2},rund:{form:0,B:26.5,FH:90,tol:0.4}};
+const DEF={anz:'',pos:'r',L:273,W:173,H:126,form:8,B:25.2,FH:95,tol:0.2,wall:0.8,rh:20,rand:'offen',gap:0.5,bx:220,by:220};
 const $=id=>document.getElementById(id);
 let st={...DEF};try{const s=JSON.parse(localStorage.getItem('kurzeGen2')||'null');if(s)st={...DEF,...s}}catch(e){}
 ids.forEach(k=>{$(k).value=st[k]});
