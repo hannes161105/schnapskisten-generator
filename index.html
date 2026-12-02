@@ -66,6 +66,11 @@ td.n,th.n{text-align:right;white-space:nowrap}
 <main class="wrap">
  <form id="f" autocomplete="off">
   <div class="presets"><button type="button" data-p="hubi">Hubi (geschätzt)</button><button type="button" data-p="rund">Runde 2-cl-Flasche</button></div>
+  <fieldset><legend>Anzahl Kurze</legend>
+   <div class="row"><label for="anz">Wie viele sollen rein?</label><input id="anz" type="number" step="1" min="1" placeholder="max."></div>
+   <div class="row"><label for="pos">Kurze sitzen</label><select id="pos"><option value="l">links</option><option value="r">rechts</option><option value="m">mittig (mit Stegen)</option></select></div>
+   <p class="hint">Leer lassen = so viele wie reinpassen. Bei weniger Kurzen: links/rechts = Raster an einer Seite, der freie Platz bekommt einen Rahmen, damit nichts verrutscht. Mittig = Raster in der Mitte, Stege bis zur Kistenwand.</p>
+  </fieldset>
   <fieldset><legend>Kiste (innen)</legend>
    <div class="row"><label for="L">Länge</label><div class="unit"><input id="L" type="number" step="0.5" min="30"><span>mm</span></div></div>
    <div class="row"><label for="W">Breite</label><div class="unit"><input id="W" type="number" step="0.5" min="30"><span>mm</span></div></div>
@@ -101,27 +106,43 @@ td.n,th.n{text-align:right;white-space:nowrap}
 </main>
 <script>
 {
-const ids=['L','W','H','form','B','FH','tol','wall','rh','rand','gap','bx','by'];
+const ids=['anz','pos','L','W','H','form','B','FH','tol','wall','rh','rand','gap','bx','by'];
 const P={hubi:{form:8,B:25.2,FH:92,tol:0.2},rund:{form:0,B:26.5,FH:90,tol:0.4}};
-const DEF={L:276,W:176,H:126,form:8,B:25.2,FH:92,tol:0.2,wall:0.8,rh:20,rand:'offen',gap:0.5,bx:220,by:220};
+const DEF={anz:'',pos:'l',L:276,W:176,H:126,form:8,B:25.2,FH:92,tol:0.2,wall:0.8,rh:20,rand:'offen',gap:0.5,bx:220,by:220};
 const $=id=>document.getElementById(id);
 let st={...DEF};try{const s=JSON.parse(localStorage.getItem('kurzeGen2')||'null');if(s)st={...DEF,...s}}catch(e){}
 ids.forEach(k=>{$(k).value=st[k]});
-const num=k=>{if(k==='rand')return $(k).value==='zu'?'zu':'offen';const v=parseFloat($(k).value);return isFinite(v)?v:DEF[k]};
+const num=k=>{if(k==='anz'){const n=parseInt($(k).value,10);return n>0?n:''}if(k==='pos')return['l','r','m'].includes($(k).value)?$(k).value:'l';if(k==='rand')return $(k).value==='zu'?'zu':'offen';const v=parseFloat($(k).value);return isFinite(v)?v:DEF[k]};
 const fmt=(v,d=1)=>v.toLocaleString('de-DE',{maximumFractionDigits:d,minimumFractionDigits:0});
 let plan=null;
 
 function split(n,k){const a=[];for(let i=0;i<k;i++)a.push(Math.floor(n/k)+(i<n%k?1:0));return a}
 // Achse planen: liefert Segmente [{a,b,walls:[[x0,x1],...],n}] in Kistenkoordinaten (0 = Innenwand)
-function axis(len,k,c,w,gap,open){
+function axis(len,k,c,w,gap,open,fixN){
  const La=len-2*gap,p=c+w;let N,segs=[];
+ if(fixN){N=fixN;if(N<k||N*p+k*w>La+1e-9)return null;open=false}
  if(open){N=Math.floor((La+w)/p);if(N<k)return null;let ex=La-(N*c+(N-1)*w);const close=ex>2+w;if(close)ex-=w;const m=gap;
   const nw=N-1+(close?1:0),wall=i=>[m+i*p+c,m+(i+1)*p];const cnt=split(N,k);let st=gap,idx=0;
   cnt.forEach((n,j)=>{idx+=n;const last=j==k-1,b=last?len-gap:wall(idx-1)[1];const walls=[];const hi=last?nw:idx;for(let i=idx-n;i<hi;i++)walls.push(wall(i));segs.push({a:st,b,walls,n});st=b});
   return{N,segs,ex};}
- N=Math.floor((La-k*w)/p);if(N<k)return null;const cnt=split(N,k),tot=cnt.reduce((s,n)=>s+n*p+w,0);let x=(len-tot)/2;
+ if(!fixN)N=Math.floor((La-k*w)/p);if(N<k)return null;const cnt=split(N,k),tot=cnt.reduce((s,n)=>s+n*p+w,0);let x=(len-tot)/2;
  cnt.forEach((n,j)=>{const walls=[];for(let i=0;i<=n;i++)walls.push([x+i*p,x+i*p+w]);segs.push({a:j==0?gap:x,b:j==k-1?len-gap:x+n*p+w,walls,n});x+=n*p+w});
  return{N,segs,ex:0};
+}
+// Raster an eine Seite (l/r), Rest wird Rahmen
+function axisSide(len,k,c,w,gap,N,open,pos){
+ const p=c+w;if(N<k)return null;const lead=open?0:w,base=gap+lead,E=base+N*p;if(E>len-gap+1e-9)return null;
+ const wall=i=>[base+i*p+c,base+(i+1)*p],cnt=split(N,k);let segs=[],st=gap,idx=0;
+ const fr=len-gap-E,frame=fr>2*w+0.5?{a:E,b:len-gap}:null;
+ cnt.forEach((n,j)=>{const walls=[];if(j==0&&lead)walls.push([gap,gap+w]);for(let i=idx;i<idx+n;i++)walls.push(wall(i));idx+=n;const b=(j==k-1&&!frame)?len-gap:wall(idx-1)[1];segs.push({a:st,b,walls,n});st=b});
+ let out={N,segs,ex:0,frame};
+ if(pos==='r'){const M=x=>len-x;out={N,ex:0,frame:frame&&{a:M(frame.b),b:M(frame.a)},segs:segs.map(s=>({a:M(s.b),b:M(s.a),n:s.n,walls:s.walls.map(([a,b])=>[M(b),M(a)]).reverse()})).reverse()}}
+ return out;
+}
+function frames(v,X){
+ if(!X.frame)return[];const fh=v.W-2*v.gap,fw=X.frame.b-X.frame.a;
+ const mw=Math.max(fh<=v.by?v.bx:0,fh<=v.bx?v.by:0);if(!mw)return null;const n=Math.ceil(fw/mw-1e-9),pw=fw/n,out=[];
+ for(let i=0;i<n;i++)out.push({x0:X.frame.a+i*pw,x1:X.frame.a+(i+1)*pw,y0:v.gap,y1:v.W-v.gap});return out;
 }
 function compute(){
  const v={};ids.forEach(k=>v[k]=num(k));
@@ -132,7 +153,33 @@ function compute(){
   if(!((sx<=v.bx&&sy<=v.by)||(sx<=v.by&&sy<=v.bx)))continue;
   const sc=X.N*Y.N*100-k*m;if(!best||sc>best.sc)best={k,m,C:X.N,R:Y.N,X,Y,sc};
  }
- plan={v,c,w,open,best};
+ const max=best?best.C*best.R:0,want=v.anz;
+ if(best&&want&&want<max){
+  // kleinstes Raster mit mindestens "want" Faechern, moeglichst kompakt
+  let cand=[];for(let a=1;a<=best.C;a++)for(let b=1;b<=best.R;b++)if(a*b>=want)cand.push([a,b]);
+  const asp=v.L/v.W;cand.sort((x,y)=>(x[0]*x[1]-y[0]*y[1])||(Math.abs(Math.log(x[0]/x[1]/asp))-Math.abs(Math.log(y[0]/y[1]/asp))));
+  let fb=null;
+  for(const [a,b] of cand){
+   for(let k=1;k<=8;k++)for(let m=1;m<=8;m++){
+    const X=axis(v.L,k,c,w,v.gap,false,a),Y=axis(v.W,m,c,w,v.gap,false,b);if(!X||!Y)continue;
+    const sx=Math.max(...X.segs.map(s=>s.b-s.a)),sy=Math.max(...Y.segs.map(s=>s.b-s.a));
+    if(!((sx<=v.bx&&sy<=v.by)||(sx<=v.by&&sy<=v.bx)))continue;
+    const sc=-k*m;if(!fb||sc>fb.sc)fb={k,m,C:a,R:b,X,Y,sc,fix:true};
+   }
+   if(fb)break;
+  }
+  if(fb)best=fb;
+ }
+ if(best&&want&&want<max&&v.pos!=='m'){
+  let fb=null;
+  for(let m=1;m<=8;m++){const Y=axis(v.W,m,c,w,v.gap,open);if(!Y)continue;const R=Y.N,C=Math.ceil(want/R);
+   for(let k=1;k<=8;k++){const X=axisSide(v.L,k,c,w,v.gap,C,open,v.pos);if(!X)continue;
+    const sx=Math.max(...X.segs.map(s=>s.b-s.a)),sy=Math.max(...Y.segs.map(s=>s.b-s.a));
+    if(!((sx<=v.bx&&sy<=v.by)||(sx<=v.by&&sy<=v.bx)))continue;const F=frames(v,X);if(F===null)continue;
+    const sc=-k*m-F.length;if(!fb||sc>fb.sc)fb={k,m,C,R,X,Y,sc,fix:true,side:true,F};}}
+  if(fb)best=fb;
+ }
+ plan={v,c,w,open:best&&best.fix&&!best.side?false:open,best,max,want};
 }
 // Segment -> Gitter (relativ), Fläche, Signatur
 function geo(sx,sy){
@@ -149,8 +196,11 @@ function parts(){
  const {best:b,v}=plan,map=new Map(),seg=[];
  b.Y.segs.forEach(sy=>b.X.segs.forEach(sx=>{const g=geo(sx,sy);seg.push({sx,sy,g});
   if(!map.has(g.sig))map.set(g.sig,{g,cn:sx.n,r:sy.n,n:0,w:sx.b-sx.a,h:sy.b-sy.a});map.get(g.sig).n++;}));
- const types=[...map.values()].map((t,i)=>({...t,name:String.fromCharCode(65+i),sx:t.w,sy:t.h,gr:t.g.area*v.rh/1000*1.24}));
- return{types,seg};
+ const types=[...map.values()].map((t,i)=>({...t,name:'Segment '+String.fromCharCode(65+i),sx:t.w,sy:t.h,gr:t.g.area*v.rh/1000*1.24}));
+ const F=b.F||[],w=plan.w;
+ if(F.length){const fw=F[0].x1-F[0].x0,fh=F[0].y1-F[0].y0,g={X:[0,w,fw-w,fw],Y:[0,w,fh-w,fh],fx:[true,false,true],fy:[true,false,true]};g.area=fw*fh-(fw-2*w)*(fh-2*w);
+  types.push({g,name:'Rahmen',cn:'leer',r:'',n:F.length,sx:fw,sy:fh,gr:g.area*v.rh/1000*1.24});}
+ return{types,seg,F};
 }
 function draw(){
  const s=$('pic'),Wd=s.clientWidth,Hd=s.clientHeight;if(!plan)return;const {v,best,c,w}=plan;
@@ -158,36 +208,39 @@ function draw(){
  const X=x=>ox+(x+12)*sc,Y=y=>oy+(y+12)*sc;
  let o=`<rect x="${ox}" y="${oy}" width="${(v.L+24)*sc}" height="${(v.W+24)*sc}" rx="6" fill="var(--wood)" stroke="var(--wood-d)"/>`+
   `<rect x="${X(0)}" y="${Y(0)}" width="${v.L*sc}" height="${v.W*sc}" fill="var(--cell)" stroke="var(--wood-d)"/>`;
- if(best){const {seg}=parts();const fr=v.form;
+ if(best){const {seg,F}=parts();const fr=v.form;
   // Flaschen in Fachmitten
   const cent=A=>{const out=[];A.segs.forEach(s=>{const e=[s.a,...s.walls.flat(),s.b].sort((a,b)=>a-b);});return out};
-  const mids=(A,len)=>{const ws=A.segs.flatMap(s=>s.walls).sort((a,b)=>a[0]-b[0]);const e=[[-1e9,v.gap],...ws,[len-v.gap,1e9]],pts=[];
+  const mids=(A,len)=>{const ws=A.segs.flatMap(s=>s.walls).sort((a,b)=>a[0]-b[0]);const e=plan.open?[[-1e9,v.gap],...ws,[len-v.gap,1e9]]:ws,pts=[];
    for(let i=0;i<e.length-1;i++){const g=e[i+1][0]-e[i][1];if(g>c*0.9&&g<c+3)pts.push((e[i][1]+e[i+1][0])/2)}return pts};
   const mx=mids(best.X,v.L),my=mids(best.Y,v.W);
-  mx.forEach(cxm=>my.forEach(cym=>{const cx=X(cxm),cy=Y(cym),r=v.B/2*sc;
+  let left=plan.want&&plan.want<mx.length*my.length?plan.want:1e9;
+  const pairs=[];if(best.side){(v.pos==='r'?[...mx].reverse():mx).forEach(a=>my.forEach(b=>pairs.push([a,b])))}else my.forEach(b=>mx.forEach(a=>pairs.push([a,b])));
+  pairs.forEach(([cxm,cym])=>{if(left--<=0)return;const cx=X(cxm),cy=Y(cym),r=v.B/2*sc;
     if(fr==0)o+=`<circle cx="${cx}" cy="${cy}" r="${r}" fill="var(--bottle)"/>`;else{const n=fr,a=Math.PI/n,R=r/Math.cos(a);let pts='';for(let q=0;q<n;q++){const t=a+q*2*a;pts+=`${cx+R*Math.cos(t)},${cy+R*Math.sin(t)} `}o+=`<polygon points="${pts}" fill="var(--bottle)"/>`}
-    o+=`<circle cx="${cx}" cy="${cy}" r="${r*.36}" fill="none" stroke="#fff" stroke-opacity=".35"/>`}));
+    o+=`<circle cx="${cx}" cy="${cy}" r="${r*.36}" fill="none" stroke="#fff" stroke-opacity=".35"/>`});
   // Wände
   seg.forEach(({sx,sy})=>{const ww=Math.max(1.6,w*sc);
    sx.walls.forEach(([p,q])=>{o+=`<rect x="${X(p)}" y="${Y(sy.a)}" width="${Math.max(ww,(q-p)*sc)}" height="${(sy.b-sy.a)*sc}" fill="var(--acc)"/>`});
    sy.walls.forEach(([p,q])=>{o+=`<rect x="${X(sx.a)}" y="${Y(p)}" width="${(sx.b-sx.a)*sc}" height="${Math.max(ww,(q-p)*sc)}" fill="var(--acc)"/>`});
    o+=`<rect x="${X(sx.a)}" y="${Y(sy.a)}" width="${(sx.b-sx.a)*sc}" height="${(sy.b-sy.a)*sc}" fill="none" stroke="var(--ink)" stroke-opacity=".35" stroke-dasharray="4 4"/>`;});
+  F.forEach(f=>{const ww=Math.max(1.6,w*sc);o+=`<rect x="${X(f.x0)}" y="${Y(f.y0)}" width="${(f.x1-f.x0)*sc}" height="${(f.y1-f.y0)*sc}" fill="none" stroke="var(--acc)" stroke-width="${ww}"/>`+`<text x="${X((f.x0+f.x1)/2)}" y="${Y((f.y0+f.y1)/2)}" text-anchor="middle" font-size="13" fill="var(--mute)">Rahmen</text>`});
   if(Wd>520)o+=`<text x="${X(v.L/2)}" y="${oy+12*sc-6}" text-anchor="middle" font-size="13" fill="var(--ink)">${fmt(v.L)} mm</text><text transform="translate(${ox+12*sc-6},${Y(v.W/2)}) rotate(-90)" text-anchor="middle" font-size="13" fill="var(--ink)">${fmt(v.W)} mm</text>`;
  }else o+=`<text x="${Wd/2}" y="${Hd/2}" text-anchor="middle" font-size="16" fill="var(--ink)">Kein Raster möglich – Maße prüfen</text>`;
  s.innerHTML=o;
 }
 function render(){
- compute();const {best,v,c,open}=plan;
+ compute();const {best,v,c,open,max,want}=plan;
  try{const s={};ids.forEach(k=>s[k]=num(k));localStorage.setItem('kurzeGen2',JSON.stringify(s))}catch(e){}
  if(!best){$('total').innerHTML='0<small>Kurze</small>';$('facts').innerHTML='<span class="warn">Passt nicht: Kiste zu klein oder Druckbett zu klein.</span>';$('parts').innerHTML='';$('dlb').disabled=true;draw();return}
  const {types}=parts(),up=best.C*best.R,tot=up,g=types.reduce((a,t)=>a+t.gr*t.n,0);
- $('total').innerHTML=`${tot}<small>Kurze</small>`;
+ $('total').innerHTML=`${want&&want<tot?want:tot}<small>Kurze</small>`;
  const ex=Math.max(best.X.ex,best.Y.ex)/2;
- const top=v.H-v.FH;$('facts').innerHTML=`<span>Raster <b>${best.C} × ${best.R}</b></span>`+
+ const top=v.H-v.FH;$('facts').innerHTML=(want&&want>max?`<span class="warn">Gewünscht ${want} – es passen nur ${max}!</span>`:'')+(want&&want<tot?`<span>Fächer <b>${tot}</b> (${tot-want} ${tot-want==1?'bleibt':'bleiben'} frei)</span>`:'')+`<span>Raster <b>${best.C} × ${best.R}</b></span>`+(want&&want<max?`<span>Max. möglich <b>${max}</b></span>`:'')+
   (top>=0?`<span>Platz über den Flaschen <b>${fmt(top,0)} mm</b></span>`:'')+
   `<span>Fach <b>${fmt(c,2)} mm</b></span><span>Filament <b>≈ ${fmt(g,0)} g</b></span>`+
   (open&&ex>0.5?`<span>Leerer Streifen <b>${fmt(Math.max(best.X.ex,best.Y.ex),0)} mm</b></span>`:'')+(v.FH>v.H?`<span class="warn">Flasche ist höher als die Kiste – Deckel geht nicht zu!</span>`:'');
- $('parts').innerHTML=types.map(t=>`<tr><td>Segment ${t.name}</td><td>${t.cn} × ${t.r}</td><td class="n">${fmt(t.sx)} × ${fmt(t.sy)} × ${fmt(v.rh)} mm</td><td class="n">${t.n}×</td><td class="n">≈ ${fmt(t.gr,0)} g</td></tr>`).join('');
+ $('parts').innerHTML=types.map(t=>`<tr><td>${t.name}</td><td>${t.r===''?t.cn:t.cn+' × '+t.r}</td><td class="n">${fmt(t.sx)} × ${fmt(t.sy)} × ${fmt(v.rh)} mm</td><td class="n">${t.n}×</td><td class="n">≈ ${fmt(t.gr,0)} g</td></tr>`).join('');
  $('dlb').disabled=false;draw();
 }
 // ---- STL: Raster als Gitter aus Zellen, wasserdicht ----
@@ -224,9 +277,9 @@ let dl=null;
 $('dlb').addEventListener('click',async()=>{
  const m=$('msg');m.textContent='';if(!plan||!plan.best)return;
  const {types}=parts(),{v,c}=plan,r=s=>String(fmt(s,1)).replace(',','.');
- const files=types.map(t=>({name:`Segment ${t.name} ${t.cn}x${t.r} (${t.n}x drucken).stl`,data:stl(t.g)}));
- const txt=`Schnapskisten Generator\n\nKiste innen: ${r(v.L)} x ${r(v.W)} mm, Hoehe ${r(v.H)} mm\nFach: ${r(c)} mm, Wand ${r(v.wall)} mm, Rasterhoehe ${r(v.rh)} mm, Aussenrand: ${v.rand}\n\n`+types.map(t=>`Segment ${t.name}: ${t.cn} x ${t.r} Faecher, ${r(t.sx)} x ${r(t.sy)} mm, ${t.n}x drucken, ca. ${Math.round(t.gr)} g`).join('\n')+
-  `\n\nSegmente so in die Kiste legen wie in der Vorschau.`+`\n\nPlatz fuer ${plan.best.C*plan.best.R} Kurze. Das Raster reicht bis an die Kistenwaende und kann nicht verrutschen.\nDruck: so wie es ist aufs Bett legen, keine Stuetzen, Brim empfohlen.\n`;
+ const files=types.map(t=>({name:t.r===''?`${t.name} (${t.n}x drucken).stl`:`${t.name} ${t.cn}x${t.r} (${t.n}x drucken).stl`,data:stl(t.g)}));
+ const txt=`Schnapskisten Generator\n\nKiste innen: ${r(v.L)} x ${r(v.W)} mm, Hoehe ${r(v.H)} mm\nFach: ${r(c)} mm, Wand ${r(v.wall)} mm, Rasterhoehe ${r(v.rh)} mm, Aussenrand: ${plan.open?'offen':'geschlossen'}\n\n`+types.map(t=>`${t.name}: ${t.r===''?'leerer Bereich':t.cn+' x '+t.r+' Faecher'}, ${r(t.sx)} x ${r(t.sy)} mm, ${t.n}x drucken, ca. ${Math.round(t.gr)} g`).join('\n')+
+  `\n\nSegmente${plan.best.F&&plan.best.F.length?' und Rahmen':''} so in die Kiste legen wie in der Vorschau.`+`\n\nPlatz fuer ${plan.best.C*plan.best.R} Kurze. Das Raster reicht bis an die Kistenwaende (Stege) und kann nicht verrutschen.\nDruck: so wie es ist aufs Bett legen, keine Stuetzen, Brim empfohlen.\n`;
  files.push({name:'LIESMICH.txt',data:new TextEncoder().encode(txt)});
  const blob=zip(files),name=`Schnapskiste Raster ${Math.round(v.L)}x${Math.round(v.W)}.zip`;
  if(!dl){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);m.textContent='Download gestartet.';return}
