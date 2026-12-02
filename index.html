@@ -68,8 +68,8 @@ td.n,th.n{text-align:right;white-space:nowrap}
   <div class="presets"><button type="button" data-p="hubi">Hubi (geschätzt)</button><button type="button" data-p="rund">Runde 2-cl-Flasche</button></div>
   <fieldset><legend>Anzahl Kurze</legend>
    <div class="row"><label for="anz">Wie viele sollen rein?</label><input id="anz" type="number" step="1" min="1" placeholder="max."></div>
-   <div class="row"><label for="pos">Kurze sitzen</label><select id="pos"><option value="l">links</option><option value="r">rechts</option><option value="m">mittig (mit Stegen)</option></select></div>
-   <p class="hint">Leer lassen = so viele wie reinpassen. Bei weniger Kurzen: links/rechts = Raster an einer Seite, der freie Platz bekommt einen Rahmen, damit nichts verrutscht. Mittig = Raster in der Mitte, Stege bis zur Kistenwand.</p>
+   <div class="row"><label for="pos">Freie Fläche</label><select id="pos"><option value="r">rechts</option><option value="l">links</option><option value="t">oben</option><option value="b">unten</option><option value="mv">Mitte, senkrecht (│)</option><option value="mh">Mitte, waagerecht (─)</option><option value="m">keine – Raster mittig mit Stegen</option></select></div>
+   <p class="hint">Leer lassen = so viele wie reinpassen. Bei weniger Kurzen bestimmst du, wo die freie Fläche liegt (Blick von oben, so wie in der Vorschau). Sie bekommt einen Rahmen, damit nichts verrutscht.</p>
   </fieldset>
   <fieldset><legend>Kiste (innen)</legend>
    <div class="row"><label for="L">Länge</label><div class="unit"><input id="L" type="number" step="0.5" min="30"><span>mm</span></div></div>
@@ -108,11 +108,11 @@ td.n,th.n{text-align:right;white-space:nowrap}
 {
 const ids=['anz','pos','L','W','H','form','B','FH','tol','wall','rh','rand','gap','bx','by'];
 const P={hubi:{form:8,B:25.2,FH:92,tol:0.2},rund:{form:0,B:26.5,FH:90,tol:0.4}};
-const DEF={anz:'',pos:'l',L:276,W:176,H:126,form:8,B:25.2,FH:92,tol:0.2,wall:0.8,rh:20,rand:'offen',gap:0.5,bx:220,by:220};
+const DEF={anz:'',pos:'r',L:276,W:176,H:126,form:8,B:25.2,FH:92,tol:0.2,wall:0.8,rh:20,rand:'offen',gap:0.5,bx:220,by:220};
 const $=id=>document.getElementById(id);
 let st={...DEF};try{const s=JSON.parse(localStorage.getItem('kurzeGen2')||'null');if(s)st={...DEF,...s}}catch(e){}
 ids.forEach(k=>{$(k).value=st[k]});
-const num=k=>{if(k==='anz'){const n=parseInt($(k).value,10);return n>0?n:''}if(k==='pos')return['l','r','m'].includes($(k).value)?$(k).value:'l';if(k==='rand')return $(k).value==='zu'?'zu':'offen';const v=parseFloat($(k).value);return isFinite(v)?v:DEF[k]};
+const num=k=>{if(k==='anz'){const n=parseInt($(k).value,10);return n>0?n:''}if(k==='pos')return['l','r','t','b','mv','mh','m'].includes($(k).value)?$(k).value:'r';if(k==='rand')return $(k).value==='zu'?'zu':'offen';const v=parseFloat($(k).value);return isFinite(v)?v:DEF[k]};
 const fmt=(v,d=1)=>v.toLocaleString('de-DE',{maximumFractionDigits:d,minimumFractionDigits:0});
 let plan=null;
 
@@ -130,19 +130,30 @@ function axis(len,k,c,w,gap,open,fixN){
  return{N,segs,ex:0};
 }
 // Raster an eine Seite (l/r), Rest wird Rahmen
-function axisSide(len,k,c,w,gap,N,open,pos){
- const p=c+w;if(N<k)return null;const lead=open?0:w,base=gap+lead,E=base+N*p;if(E>len-gap+1e-9)return null;
+function sideBlock(len,k,c,w,gap,N,open){
+ const p=c+w;if(N<k||k<1)return null;const lead=open?0:w,base=gap+lead,E=base+N*p;if(E>len-gap+1e-9)return null;
  const wall=i=>[base+i*p+c,base+(i+1)*p],cnt=split(N,k);let segs=[],st=gap,idx=0;
- const fr=len-gap-E,frame=fr>2*w+0.5?{a:E,b:len-gap}:null;
- cnt.forEach((n,j)=>{const walls=[];if(j==0&&lead)walls.push([gap,gap+w]);for(let i=idx;i<idx+n;i++)walls.push(wall(i));idx+=n;const b=(j==k-1&&!frame)?len-gap:wall(idx-1)[1];segs.push({a:st,b,walls,n});st=b});
- let out={N,segs,ex:0,frame};
- if(pos==='r'){const M=x=>len-x;out={N,ex:0,frame:frame&&{a:M(frame.b),b:M(frame.a)},segs:segs.map(s=>({a:M(s.b),b:M(s.a),n:s.n,walls:s.walls.map(([a,b])=>[M(b),M(a)]).reverse()})).reverse()}}
- return out;
+ cnt.forEach((n,j)=>{const walls=[];if(j==0&&lead)walls.push([gap,gap+w]);for(let i=idx;i<idx+n;i++)walls.push(wall(i));idx+=n;const b=wall(idx-1)[1];segs.push({a:st,b,walls,n});st=b});
+ return{segs,E};
 }
-function frames(v,X){
- if(!X.frame)return[];const fh=v.W-2*v.gap,fw=X.frame.b-X.frame.a;
- const mw=Math.max(fh<=v.by?v.bx:0,fh<=v.bx?v.by:0);if(!mw)return null;const n=Math.ceil(fw/mw-1e-9),pw=fw/n,out=[];
- for(let i=0;i<n;i++)out.push({x0:X.frame.a+i*pw,x1:X.frame.a+(i+1)*pw,y0:v.gap,y1:v.W-v.gap});return out;
+const mirror=(len,segs)=>segs.map(s=>({a:len-s.b,b:len-s.a,n:s.n,walls:s.walls.map(([a,b])=>[len-b,len-a]).reverse()})).reverse();
+// Raster an Anfang/Ende/beide Seiten, freie Flaeche wird Rahmen
+function axisSide(len,k,c,w,gap,N,open,pos){
+ const fin=(segs,fa,fb)=>{const fr=fb-fa;if(fr<=2*w+0.5){if(pos==='start')segs[segs.length-1].b=len-gap;else if(pos==='end')segs[0].a=gap;else{const i=segs.findIndex(s=>s.b>=fa-1e-6);segs[i].b=segs[i+1].a}return{N,segs,ex:0,frame:null}}return{N,segs,ex:0,frame:{a:fa,b:fb}}};
+ if(pos==='mid'){if(N<2||k<2)return null;const N1=Math.ceil(N/2),N2=N-N1,k1=Math.ceil(k/2),k2=k-k1;
+  const A=sideBlock(len,k1,c,w,gap,N1,open),B=sideBlock(len,k2,c,w,gap,N2,open);if(!A||!B)return null;
+  const fa=A.E,fb=len-B.E;if(fb<fa-1e-9)return null;return fin([...A.segs,...mirror(len,B.segs)],fa,fb);}
+ const A=sideBlock(len,k,c,w,gap,N,open);if(!A)return null;
+ if(pos==='start')return fin(A.segs,A.E,len-gap);
+ return fin(mirror(len,A.segs),gap,len-A.E);
+}
+// Rahmen-Rechtecke (in Kistenkoordinaten), passend aufs Druckbett geteilt
+function frames(v,S,axisX){
+ if(!S.frame)return[];let r=axisX?{x0:S.frame.a,x1:S.frame.b,y0:v.gap,y1:v.W-v.gap}:{x0:v.gap,x1:v.L-v.gap,y0:S.frame.a,y1:S.frame.b};
+ const fw=r.x1-r.x0,fh=r.y1-r.y0,fits=(a,b)=>(a<=v.bx&&b<=v.by)||(a<=v.by&&b<=v.bx);
+ for(let n=1;n<=6;n++){if(fw>=fh){if(fits(fw/n,fh)){const out=[];for(let i=0;i<n;i++)out.push({x0:r.x0+i*fw/n,x1:r.x0+(i+1)*fw/n,y0:r.y0,y1:r.y1});return out}}
+  else if(fits(fw,fh/n)){const out=[];for(let i=0;i<n;i++)out.push({x0:r.x0,x1:r.x1,y0:r.y0+i*fh/n,y1:r.y0+(i+1)*fh/n});return out}}
+ return null;
 }
 function compute(){
  const v={};ids.forEach(k=>v[k]=num(k));
@@ -172,11 +183,14 @@ function compute(){
  }
  if(best&&want&&want<max&&v.pos!=='m'){
   let fb=null;
-  for(let m=1;m<=8;m++){const Y=axis(v.W,m,c,w,v.gap,open);if(!Y)continue;const R=Y.N,C=Math.ceil(want/R);
-   for(let k=1;k<=8;k++){const X=axisSide(v.L,k,c,w,v.gap,C,open,v.pos);if(!X)continue;
-    const sx=Math.max(...X.segs.map(s=>s.b-s.a)),sy=Math.max(...Y.segs.map(s=>s.b-s.a));
-    if(!((sx<=v.bx&&sy<=v.by)||(sx<=v.by&&sy<=v.bx)))continue;const F=frames(v,X);if(F===null)continue;
-    const sc=-k*m-F.length;if(!fb||sc>fb.sc)fb={k,m,C,R,X,Y,sc,fix:true,side:true,F};}}
+  const vert=['l','r','mv'].includes(v.pos),sp={l:'end',r:'start',t:'end',b:'start',mv:'mid',mh:'mid'}[v.pos];
+  for(let k=1;k<=8;k++)for(let m=1;m<=8;m++){let X,Y,C,R;
+   if(vert){Y=axis(v.W,m,c,w,v.gap,open);if(!Y)continue;R=Y.N;C=Math.ceil(want/R);X=axisSide(v.L,k,c,w,v.gap,C,open,sp)}
+   else{X=axis(v.L,k,c,w,v.gap,open);if(!X)continue;C=X.N;R=Math.ceil(want/C);Y=axisSide(v.W,m,c,w,v.gap,R,open,sp)}
+   if(!X||!Y)continue;
+   const sx=Math.max(...X.segs.map(s=>s.b-s.a)),sy=Math.max(...Y.segs.map(s=>s.b-s.a));
+   if(!((sx<=v.bx&&sy<=v.by)||(sx<=v.by&&sy<=v.bx)))continue;const F=frames(v,vert?X:Y,vert);if(F===null)continue;
+   const sc=-k*m-F.length;if(!fb||sc>fb.sc)fb={k,m,C,R,X,Y,sc,fix:true,side:true,F,vert};}
   if(fb)best=fb;
  }
  plan={v,c,w,open:best&&best.fix&&!best.side?false:open,best,max,want};
@@ -198,8 +212,9 @@ function parts(){
   if(!map.has(g.sig))map.set(g.sig,{g,cn:sx.n,r:sy.n,n:0,w:sx.b-sx.a,h:sy.b-sy.a});map.get(g.sig).n++;}));
  const types=[...map.values()].map((t,i)=>({...t,name:'Segment '+String.fromCharCode(65+i),sx:t.w,sy:t.h,gr:t.g.area*v.rh/1000*1.24}));
  const F=b.F||[],w=plan.w;
- if(F.length){const fw=F[0].x1-F[0].x0,fh=F[0].y1-F[0].y0,g={X:[0,w,fw-w,fw],Y:[0,w,fh-w,fh],fx:[true,false,true],fy:[true,false,true]};g.area=fw*fh-(fw-2*w)*(fh-2*w);
-  types.push({g,name:'Rahmen',cn:'leer',r:'',n:F.length,sx:fw,sy:fh,gr:g.area*v.rh/1000*1.24});}
+ const fm=new Map();F.forEach(f=>{const fw=Math.round((f.x1-f.x0)*100)/100,fh=Math.round((f.y1-f.y0)*100)/100,key=fw+'x'+fh;if(!fm.has(key))fm.set(key,{fw,fh,n:0});fm.get(key).n++});
+ [...fm.values()].forEach((q,i)=>{const {fw,fh}=q,g={X:[0,w,fw-w,fw],Y:[0,w,fh-w,fh],fx:[true,false,true],fy:[true,false,true]};g.area=fw*fh-(fw-2*w)*(fh-2*w);
+  types.push({g,name:fm.size>1?'Rahmen '+(i+1):'Rahmen',cn:'leer',r:'',n:q.n,sx:fw,sy:fh,gr:g.area*v.rh/1000*1.24});});
  return{types,seg,F};
 }
 function draw(){
@@ -215,7 +230,9 @@ function draw(){
    for(let i=0;i<e.length-1;i++){const g=e[i+1][0]-e[i][1];if(g>c*0.9&&g<c+3)pts.push((e[i][1]+e[i+1][0])/2)}return pts};
   const mx=mids(best.X,v.L),my=mids(best.Y,v.W);
   let left=plan.want&&plan.want<mx.length*my.length?plan.want:1e9;
-  const pairs=[];if(best.side){(v.pos==='r'?[...mx].reverse():mx).forEach(a=>my.forEach(b=>pairs.push([a,b])))}else my.forEach(b=>mx.forEach(a=>pairs.push([a,b])));
+  const pairs=[];my.forEach(b=>mx.forEach(a=>pairs.push([a,b])));
+  if(best.side&&F.length){const fx0=Math.min(...F.map(f=>f.x0)),fx1=Math.max(...F.map(f=>f.x1)),fy0=Math.min(...F.map(f=>f.y0)),fy1=Math.max(...F.map(f=>f.y1));
+   const d=([a,b])=>best.vert?Math.max(fx0-a,a-fx1,0):Math.max(fy0-b,b-fy1,0);pairs.sort((p,q)=>d(q)-d(p)||p[1]-q[1]||p[0]-q[0]);}
   pairs.forEach(([cxm,cym])=>{if(left--<=0)return;const cx=X(cxm),cy=Y(cym),r=v.B/2*sc;
     if(fr==0)o+=`<circle cx="${cx}" cy="${cy}" r="${r}" fill="var(--bottle)"/>`;else{const n=fr,a=Math.PI/n,R=r/Math.cos(a);let pts='';for(let q=0;q<n;q++){const t=a+q*2*a;pts+=`${cx+R*Math.cos(t)},${cy+R*Math.sin(t)} `}o+=`<polygon points="${pts}" fill="var(--bottle)"/>`}
     o+=`<circle cx="${cx}" cy="${cy}" r="${r*.36}" fill="none" stroke="#fff" stroke-opacity=".35"/>`});
