@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="author" content="Hannes Metzner – Metzner Laser">
+<!-- Schnapskisten Generator · © Hannes Metzner · Metzner Laser · https://hannes161105.github.io/metzner.laser/ -->
 <title>Schnapskisten Generator</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -34,6 +36,7 @@ input,select{width:100%;font:16px Inter,sans-serif;padding:9px 10px;border:1px s
 select{text-align:left}
 input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .hint{font-size:13px;color:var(--mute);margin:-2px 0 10px}
+.credit{max-width:1200px;margin:28px auto 22px;padding:0 20px;font-size:13px;color:var(--mute);text-align:center}.credit a{color:var(--acc);text-decoration:none;font-weight:600}.credit a:hover{text-decoration:underline}
 .presets{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
 button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
 button.main{background:var(--acc);border-color:var(--acc);color:#1b0d02;font-size:17px;padding:0 22px}
@@ -105,6 +108,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
   <div class="dl"><button type="button" class="main" id="dlb">STL-Dateien herunterladen (.zip)</button><span class="msg" id="msg"></span></div>
  </section>
 </main>
+<footer class="credit">Schnapskisten Generator · © 2026 Hannes Metzner · Gravierte Schnapskisten &amp; mehr: <a href="https://hannes161105.github.io/metzner.laser/" target="_blank" rel="noopener">Metzner Laser</a></footer>
 <script>
 {
 const ids=['out','anz','pos','L','W','H','form','B','FH','tol','wall','rh','rand','gap','bx','by'];
@@ -349,7 +353,7 @@ function tris(g,ox=0,oy=0,rot=0){
 }
 function stl(T){
  const buf=new ArrayBuffer(84+50*T.length),dv=new DataView(buf);
- const hd='Schnapskisten Generator';for(let i=0;i<hd.length;i++)dv.setUint8(i,hd.charCodeAt(i));
+ const hd='Schnapskisten Generator - Hannes Metzner - Metzner Laser';for(let i=0;i<hd.length;i++)dv.setUint8(i,hd.charCodeAt(i));
  dv.setUint32(80,T.length,true);let o=84;
  for(const t of T){const u=[t[1][0]-t[0][0],t[1][1]-t[0][1],t[1][2]-t[0][2]],wv=[t[2][0]-t[0][0],t[2][1]-t[0][1],t[2][2]-t[0][2]];
   let n=[u[1]*wv[2]-u[2]*wv[1],u[2]*wv[0]-u[0]*wv[2],u[0]*wv[1]-u[1]*wv[0]];const l=Math.hypot(...n)||1;n=n.map(x=>x/l);
@@ -376,7 +380,7 @@ $('dlb').addEventListener('click',async()=>{
   :plates.map((pl,i)=>({name:`Druck ${i+1} von ${plates.length}.stl`,data:stl(pl.items.flatMap(it=>tris(it.g,it.x,it.y,it.rot)))}));
  const plan_txt=plates.map((pl,i)=>`Druck ${i+1}: `+pl.items.map(it=>it.name+(it.rot?' (gedreht)':'')).join(', ')).join('\n');
  const txt=`Schnapskisten Generator\n\nKiste innen: ${r(v.L)} x ${r(v.W)} mm, Hoehe ${r(v.H)} mm\nFach: ${r(c)} mm, Wand ${r(v.wall)} mm, Rasterhoehe ${r(v.rh)} mm, Aussenrand: ${plan.open?'offen':'geschlossen'}\n\n`+types.map(t=>`${t.name}: ${t.frameOnly?'Rahmen (leerer Bereich)':t.desc.replace(' × ',' x ')+' Faecher'}, ${r(t.sx)} x ${r(t.sy)} mm, ${t.n}x, ca. ${Math.round(t.gr)} g`).join('\n')+`\n\nDruckplan (${plates.length} Drucke, Bett ${r(v.bx)} x ${r(v.by)} mm, Teile schon richtig angeordnet):\n`+plan_txt+
-  `\n\nTeile so in die Kiste legen wie in der Vorschau (Buchstaben A, B, ... stehen in der Vorschau).`+`\n\nPlatz fuer ${plan.best.C*plan.best.R} Kurze. Das Raster reicht bis an die Kistenwaende (Stege) und kann nicht verrutschen.\nDruck: so wie es ist aufs Bett legen, keine Stuetzen, Brim empfohlen.\n`;
+  `\n\nTeile so in die Kiste legen wie in der Vorschau (Buchstaben A, B, ... stehen in der Vorschau).`+`\n\nPlatz fuer ${plan.best.C*plan.best.R} Kurze. Das Raster reicht bis an die Kistenwaende (Stege) und kann nicht verrutschen.\nDruck: so wie es ist aufs Bett legen, keine Stuetzen, Brim empfohlen.\n\n---\nSchnapskisten Generator von Hannes Metzner\nGravierte Schnapskisten und mehr: Metzner Laser - https://hannes161105.github.io/metzner.laser/\n`;
  files.push({name:'LIESMICH.txt',data:new TextEncoder().encode(txt)});
  const blob=zip(files),name=`Schnapskiste Raster ${Math.round(v.L)}x${Math.round(v.W)}.zip`;
  if(!dl){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);m.textContent='Download gestartet.';return}
