@@ -50,7 +50,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .facts{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:15px;color:var(--mute)}
 .facts b{color:var(--ink);font-weight:600;white-space:nowrap}
 .fig{position:relative;min-height:340px;aspect-ratio:3/2;border-radius:14px;background:var(--card);border:1px solid var(--line)}
-.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.pick{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:10px 0 4px}.pick .hint{margin:0;flex:1 1 220px}
 table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
 td.n,th.n{text-align:right;white-space:nowrap}
@@ -104,6 +105,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
    <div class="facts" id="facts"></div>
   </div>
   <div class="fig"><svg id="pic" role="img" aria-label="Draufsicht der Kiste mit Raster"></svg></div>
+  <div class="pick"><p class="hint" id="tip">Tipp: Fach in der Vorschau antippen = Fach frei lassen. Nochmal antippen = wieder Steckplatz.</p><button type="button" id="rst" hidden>Zurücksetzen</button></div>
   <table class="stack"><thead><tr><th>Teil</th><th>Fächer</th><th class="n">Größe</th><th class="n">Anzahl</th><th class="n">Filament</th></tr></thead><tbody id="parts"></tbody></table>
   <div class="dl"><button type="button" class="main" id="dlb">STL-Dateien herunterladen (.zip)</button><span class="msg" id="msg"></span></div>
  </section>
@@ -112,14 +114,45 @@ td.n,th.n{text-align:right;white-space:nowrap}
 <script>
 {
 const ids=['out','anz','pos','L','W','H','form','B','FH','tol','wall','rh','rand','gap','bx','by'];
-const P={hubi:{form:8,B:25.2,FH:95,tol:0.2},rund:{form:0,B:26.5,FH:90,tol:0.4}};
-const DEF={out:'plates',anz:'',pos:'r',L:273,W:173,H:126,form:8,B:25.2,FH:95,tol:0.2,wall:0.8,rh:20,rand:'offen',gap:0.5,bx:220,by:220};
+const P={hubi:{form:8,B:25.2,FH:95,tol:0.7},rund:{form:0,B:26.5,FH:90,tol:0.4}};
+const DEF={out:'plates',anz:'',pos:'r',L:268,W:171,H:126,form:8,B:25.2,FH:95,tol:0.7,wall:0.8,rh:20,rand:'offen',gap:0.5,bx:220,by:220};
 const $=id=>document.getElementById(id);
-let st={...DEF};try{const s=JSON.parse(localStorage.getItem('kurzeGen2')||'null');if(s)st={...DEF,...s}}catch(e){}
+let st={...DEF};try{const s=JSON.parse(localStorage.getItem('kurzeGen3')||'null');if(s)st={...DEF,...s}}catch(e){}
 ids.forEach(k=>{$(k).value=st[k]});
 const num=k=>{if(k==='anz'){const n=parseInt($(k).value,10);return n>0?n:''}if(k==='out')return $(k).value==='parts'?'parts':'plates';if(k==='pos')return['l','r','t','b','mv','mh','m'].includes($(k).value)?$(k).value:'r';if(k==='rand')return $(k).value==='zu'?'zu':'offen';const v=parseFloat($(k).value);return isFinite(v)?v:DEF[k]};
 const fmt=(v,d=1)=>v.toLocaleString('de-DE',{maximumFractionDigits:d,minimumFractionDigits:0});
-let plan=null;
+let plan=null,custom=null,view={ox:0,oy:0,sc:1};
+const gridSig=v=>[v.L,v.W,v.B,v.tol,v.wall,v.gap,v.rand].join('|');
+// Baender einer Achse: Faecher (cell>=0) und schmale Streifen zwischen den Waenden
+function bands(A,len,gap,c){
+ const ws=A.segs.flatMap(s=>s.walls).sort((a,b)=>a[0]-b[0]);
+ const e=[[-1e9,gap],...ws,[len-gap,1e9]],B=[];let n=0;
+ for(let i=0;i<e.length-1;i++){const lo=e[i][1],hi=e[i+1][0];B.push({lo,hi,cell:hi-lo>c-0.05&&hi-lo<c+3?n++:-1})}
+ const near=(i,d)=>{for(let j=i;j>=0&&j<B.length;j+=d)if(B[j].cell>=0)return B[j].cell;return -1};
+ B.forEach((b,i)=>{b.L=near(i,-1);b.R=near(i,1);b.row=b.cell>=0?b.cell:(b.L>=0?b.L:b.R)});
+ return{ws,B,n};
+}
+// Eigene Auswahl: Waende zwischen zwei freien Faechern fallen weg
+function customRects(v,X,Y,c,free){
+ const bx=bands(X,v.L,v.gap,c),by=bands(Y,v.W,v.gap,c),F=(i,j)=>free.has(i+','+j),R=[];
+ const nb=(B,k)=>{let a=B[k].L>=0?B[k].L:B[k+1].R,b=B[k+1].R>=0?B[k+1].R:a;return[a,b]};
+ const vk=(k,j)=>{const[a,b]=nb(bx.B,k),r=by.B[j].row;return!(F(a,r)&&F(b,r))};
+ const hk=(l,i)=>{const[a,b]=nb(by.B,l),q=bx.B[i].row;return!(F(q,a)&&F(q,b))};
+ bx.ws.forEach(([p,q],k)=>by.B.forEach((yb,j)=>{if(yb.hi>yb.lo+1e-6&&vk(k,j))R.push([p,yb.lo,q,yb.hi])}));
+ by.ws.forEach(([p,q],l)=>bx.B.forEach((xb,i)=>{if(xb.hi>xb.lo+1e-6&&hk(l,i))R.push([xb.lo,p,xb.hi,q])}));
+ bx.ws.forEach(([p,q],k)=>by.ws.forEach(([s,t],l)=>{if(vk(k,l)||vk(k,l+1)||hk(l,k)||hk(l,k+1))R.push([p,s,q,t])}));
+ return{R,bx,by};
+}
+function customPieces(v,X,Y,c,free){
+ const {R}=customRects(v,X,Y,c,free),P=[];
+ Y.segs.forEach(sy=>X.segs.forEach(sx=>{
+  const rs=R.filter(r=>r[2]>sx.a+1e-6&&r[0]<sx.b-1e-6&&r[3]>sy.a+1e-6&&r[1]<sy.b-1e-6).map(r=>[Math.max(r[0],sx.a),Math.max(r[1],sy.a),Math.min(r[2],sx.b),Math.min(r[3],sy.b)]);
+  if(!rs.length)return;
+  P.push({rects:rs,x0:Math.min(...rs.map(r=>r[0])),y0:Math.min(...rs.map(r=>r[1])),x1:Math.max(...rs.map(r=>r[2])),y1:Math.max(...rs.map(r=>r[3])),seg:[sx.n,sy.n],fr:0,fl:[]})}));
+ return P;
+}
+// Faecher zaehlen, die in einem Segment-Bereich frei sind
+const freeIn=(bx,by,q,free)=>{let n=0;bx.B.forEach(a=>{if(a.cell<0||a.lo<q.x0-1||a.hi>q.x1+1)return;by.B.forEach(b=>{if(b.cell>=0&&b.lo>=q.y0-1&&b.hi<=q.y1+1&&free.has(a.cell+','+b.cell))n++})});return n};
 
 function split(n,k){const a=[];for(let i=0;i<k;i++)a.push(Math.floor(n/k)+(i<n%k?1:0));return a}
 // Achse planen: liefert Segmente [{a,b,walls:[[x0,x1],...],n}] in Kistenkoordinaten (0 = Innenwand)
@@ -224,7 +257,7 @@ function compute(){
   const PL=pack(segPieces(X,Y),v.bx,v.by);if(!PL)continue;
   const sc=X.N*Y.N*1e6-PL.length*1000-k*m;if(!best||sc>best.sc)best={k,m,C:X.N,R:Y.N,X,Y,sc};
  }
- const max=best?best.C*best.R:0,want=v.anz;
+ const full=best,max=best?best.C*best.R:0,want=v.anz;
  if(best&&want&&want<max){
   // kleinstes Raster mit mindestens "want" Faechern, moeglichst kompakt
   let cand=[];for(let a=1;a<=best.C;a++)for(let b=1;b<=best.R;b++)if(a*b>=want)cand.push([a,b]);
@@ -258,7 +291,11 @@ function compute(){
     const sc=-PL.length*1e6-P.length*1000-k*m;if(!fb||sc>fb.sc)fb={k,m,C,R,X,Y,sc,fix:true,side:true,F,vert,mode};}}
   if(fb)best=fb;
  }
- plan={v,c,w,open:best&&best.fix&&!best.side?false:open,best,max,want};
+ let cus=null;
+ if(full&&custom&&custom.sig===gridSig(v)){const g=customRects(v,full.X,full.Y,c,custom.free);const fr=[...custom.free].filter(k=>{const[i,j]=k.split(',').map(Number);return i<g.bx.n&&j<g.by.n}).length;
+  best={...full,custom:true};cus={bx:g.bx,by:g.by,free:fr};}
+ plan={v,c,w,open:best&&best.fix&&!best.side?false:open,best,max,want,full,cus};
+ plan.count=best?(cus?max-cus.free:(want&&want<best.C*best.R?want:best.C*best.R)):0;
 }
 // Segment -> Gitter (relativ), Fläche, Signatur
 function geoR(rects,x0,y0,x1,y1){
@@ -284,10 +321,11 @@ function parts(){
  const {best:b,v,w}=plan,seg=[];
  b.Y.segs.forEach(sy=>b.X.segs.forEach(sx=>seg.push({sx,sy})));
  const F=b.F||[];
- const P=buildPieces(v,b.X,b.Y,F,b.vert,b.mode,w)||[];
+ const P=b.custom?customPieces(v,b.X,b.Y,plan.c,custom.free):(buildPieces(v,b.X,b.Y,F,b.vert,b.mode,w)||[]);
+ if(b.custom)P.forEach(q=>{const f=freeIn(plan.cus.bx,plan.cus.by,q,custom.free);q.desc=q.seg[0]+' × '+q.seg[1]+(f?' ('+f+' frei)':'')});
  const map=new Map();
  P.forEach(q=>{const g=geoR(q.rects,q.x0,q.y0,q.x1,q.y1);q.g=g;
-  if(!map.has(g.sig))map.set(g.sig,{g,n:0,sx:q.x1-q.x0,sy:q.y1-q.y0,desc:q.seg?(q.seg[0]+' × '+q.seg[1]+(q.fr?' + Rahmen':'')):'Rahmen',frameOnly:!q.seg});map.get(g.sig).n++});
+  if(!map.has(g.sig))map.set(g.sig,{g,n:0,sx:q.x1-q.x0,sy:q.y1-q.y0,desc:q.desc||(q.seg?(q.seg[0]+' × '+q.seg[1]+(q.fr?' + Rahmen':'')):'Rahmen'),frameOnly:!q.seg});map.get(g.sig).n++});
  const types=[...map.values()].map((t,i)=>({...t,name:'Teil '+String.fromCharCode(65+i),gr:t.g.area*v.rh/1000*1.24}));
  P.forEach(q=>{q.name=types.find(t=>t.g.sig===q.g.sig).name});
  const plates=pack(P.map(q=>({w:q.x1-q.x0,h:q.y1-q.y0,g:q.g,name:q.name})),v.bx,v.by)||[];
@@ -296,7 +334,7 @@ function parts(){
 function draw(){
  const s=$('pic'),Wd=s.clientWidth,Hd=s.clientHeight;if(!plan)return;const {v,best,c,w}=plan;
  const pad=24,sc=Math.min((Wd-2*pad)/(v.L+24),(Hd-2*pad)/(v.W+24)),ox=(Wd-(v.L+24)*sc)/2,oy=(Hd-(v.W+24)*sc)/2;
- const X=x=>ox+(x+12)*sc,Y=y=>oy+(y+12)*sc;
+ const X=x=>ox+(x+12)*sc,Y=y=>oy+(y+12)*sc;view={ox,oy,sc};
  let o=`<rect x="${ox}" y="${oy}" width="${(v.L+24)*sc}" height="${(v.W+24)*sc}" rx="6" fill="var(--wood)" stroke="var(--wood-d)"/>`+
   `<rect x="${X(0)}" y="${Y(0)}" width="${v.L*sc}" height="${v.W*sc}" fill="var(--cell)" stroke="var(--wood-d)"/>`;
  if(best){const {seg,F,P}=parts();const fr=v.form;
@@ -309,11 +347,17 @@ function draw(){
   const pairs=[];my.forEach(b=>mx.forEach(a=>pairs.push([a,b])));
   if(best.side&&F.length){const fx0=Math.min(...F.map(f=>f.x0)),fx1=Math.max(...F.map(f=>f.x1)),fy0=Math.min(...F.map(f=>f.y0)),fy1=Math.max(...F.map(f=>f.y1));
    const d=([a,b])=>best.vert?Math.max(fx0-a,a-fx1,0):Math.max(fy0-b,b-fy1,0);pairs.sort((p,q)=>d(q)-d(p)||p[1]-q[1]||p[0]-q[0]);}
-  pairs.forEach(([cxm,cym])=>{if(left--<=0)return;const cx=X(cxm),cy=Y(cym),r=v.B/2*sc;
+  if(best.custom){const {bx,by}=plan.cus;pairs.length=0;left=1e9;
+   bx.B.forEach(a=>{if(a.cell<0)return;by.B.forEach(b=>{if(b.cell<0)return;const cx=(a.lo+a.hi)/2,cy=(b.lo+b.hi)/2;
+    if(custom.free.has(a.cell+','+b.cell))o+=`<rect x="${X(a.lo)+3}" y="${Y(b.lo)+3}" width="${Math.max(0,(a.hi-a.lo)*sc-6)}" height="${Math.max(0,(b.hi-b.lo)*sc-6)}" rx="4" fill="none" stroke="var(--mute)" stroke-opacity=".45" stroke-dasharray="3 3"/>`;
+    else pairs.push([cx,cy])})})}
+  plan.bottles=[];
+  pairs.forEach(([cxm,cym])=>{if(left--<=0)return;plan.bottles.push([cxm,cym]);const cx=X(cxm),cy=Y(cym),r=v.B/2*sc;
     if(fr==0)o+=`<circle cx="${cx}" cy="${cy}" r="${r}" fill="var(--bottle)"/>`;else{const n=fr,a=Math.PI/n,R=r/Math.cos(a);let pts='';for(let q=0;q<n;q++){const t=a+q*2*a;pts+=`${cx+R*Math.cos(t)},${cy+R*Math.sin(t)} `}o+=`<polygon points="${pts}" fill="var(--bottle)"/>`}
     o+=`<circle cx="${cx}" cy="${cy}" r="${r*.36}" fill="none" stroke="#fff" stroke-opacity=".35"/>`});
   // Wände
-  seg.forEach(({sx,sy})=>{const ww=Math.max(1.6,w*sc);
+  if(best.custom)P.forEach(q=>q.rects.forEach(([a,b2,c2,d])=>{o+=`<rect x="${X(a)}" y="${Y(b2)}" width="${Math.max(1.6,(c2-a)*sc)}" height="${Math.max(1.6,(d-b2)*sc)}" fill="var(--acc)"/>`}));
+  else seg.forEach(({sx,sy})=>{const ww=Math.max(1.6,w*sc);
    sx.walls.forEach(([p,q])=>{o+=`<rect x="${X(p)}" y="${Y(sy.a)}" width="${Math.max(ww,(q-p)*sc)}" height="${(sy.b-sy.a)*sc}" fill="var(--acc)"/>`});
    sy.walls.forEach(([p,q])=>{o+=`<rect x="${X(sx.a)}" y="${Y(p)}" width="${(sx.b-sx.a)*sc}" height="${Math.max(ww,(q-p)*sc)}" fill="var(--acc)"/>`});
   });
@@ -325,12 +369,13 @@ function draw(){
 }
 function render(){
  compute();const {best,v,c,open,max,want}=plan;
- try{const s={};ids.forEach(k=>s[k]=num(k));localStorage.setItem('kurzeGen2',JSON.stringify(s))}catch(e){}
- if(!best){$('total').innerHTML='0<small>Kurze</small>';$('facts').innerHTML='<span class="warn">Passt nicht: Kiste zu klein oder Druckbett zu klein.</span>';$('parts').innerHTML='';$('dlb').disabled=true;draw();return}
+ try{const s={};ids.forEach(k=>s[k]=num(k));localStorage.setItem('kurzeGen3',JSON.stringify(s))}catch(e){}
+ if(!best){$('rst').hidden=true;$('total').innerHTML='0<small>Kurze</small>';$('facts').innerHTML='<span class="warn">Passt nicht: Kiste zu klein oder Druckbett zu klein.</span>';$('parts').innerHTML='';$('dlb').disabled=true;draw();return}
  const {types,plates,P}=parts(),up=best.C*best.R,tot=up,g=types.reduce((a,t)=>a+t.gr*t.n,0);
- $('total').innerHTML=`${want&&want<tot?want:tot}<small>Kurze</small>`;
+ $('total').innerHTML=`${plan.count}<small>Kurze</small>`;$('rst').hidden=!best.custom;
+ const cu=!!best.custom;
  const ex=Math.max(best.X.ex,best.Y.ex)/2;
- const top=v.H-v.FH;$('facts').innerHTML=(want&&want>max?`<span class="warn">Gewünscht ${want} – es passen nur ${max}!</span>`:'')+(want&&want<tot?`<span>Fächer <b>${tot}</b> (${tot-want} ${tot-want==1?'bleibt':'bleiben'} frei)</span>`:'')+`<span>Raster <b>${best.C} × ${best.R}</b></span>`+(want&&want<max?`<span>Max. möglich <b>${max}</b></span>`:'')+
+ const top=v.H-v.FH;$('facts').innerHTML=(cu?`<span>Eigene Auswahl <b>${plan.cus.free} frei</b></span>`:'')+(!cu&&want&&want>max?`<span class="warn">Gewünscht ${want} – es passen nur ${max}!</span>`:'')+(!cu&&want&&want<tot?`<span>Fächer <b>${tot}</b> (${tot-want} ${tot-want==1?'bleibt':'bleiben'} frei)</span>`:'')+`<span>Raster <b>${best.C} × ${best.R}</b></span>`+(!cu&&want&&want<max?`<span>Max. möglich <b>${max}</b></span>`:'')+
   (top>=0?`<span>Platz über den Flaschen <b>${fmt(top,0)} mm</b></span>`:'')+
   `<span>Drucke <b>${plates.length}</b></span><span>Teile <b>${P.length}</b></span><span>Fach <b>${fmt(c,2)} mm</b></span><span>Filament <b>≈ ${fmt(g,0)} g</b></span>`+
   (open&&ex>0.5?`<span>Leerer Streifen <b>${fmt(Math.max(best.X.ex,best.Y.ex),0)} mm</b></span>`:'')+(v.FH>v.H?`<span class="warn">Flasche ist höher als die Kiste – Deckel geht nicht zu!</span>`:'');
@@ -371,6 +416,28 @@ function zip(files){const enc=new TextEncoder(),loc=[],cen=[];let off=0;
   cen.push(new Uint8Array(c.buffer),nm);off+=30+nm.length+d.length;}
  const cs=cen.reduce((a,x)=>a+x.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
  return new Blob([...loc,...cen,new Uint8Array(e.buffer)]);}
+// ---- Bild der Anordnung (fuer die ZIP) ----
+function layoutSVG(){
+ const {P,plates,types}=parts(),v=plan.v,pn=[];plates.forEach((p,i)=>p.items.forEach(it=>pn[it.i]=i+1));
+ const sc=3.2,m=40,Wd=v.L*sc+2*m,lr=Math.ceil(types.length/2),Ht=v.W*sc+2*m+70+lr*34,X=x=>m+x*sc,Y=y=>m+30+y*sc;
+ const col=['#f6d7a7','#b9dcf2','#c8e6c0','#f2c4ce','#ddd0f0','#f9eaa0','#c2ece6','#f3d0b0'];
+ const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+ let o=`<svg xmlns="http://www.w3.org/2000/svg" width="${Wd}" height="${Ht}" viewBox="0 0 ${Wd} ${Ht}" font-family="Arial,Helvetica,sans-serif"><rect width="100%" height="100%" fill="#fff"/>`;
+ o+=`<text x="${m}" y="${m}" font-size="22" font-weight="bold" fill="#222">Anordnung in der Kiste (Draufsicht) · ${plan.count} Kurze</text>`;
+ o+=`<rect x="${X(0)}" y="${Y(0)}" width="${v.L*sc}" height="${v.W*sc}" fill="#efe3cf" stroke="#7a5a33" stroke-width="3"/>`;
+ P.forEach((q,qi)=>{const i=types.findIndex(t=>t.name===q.name);
+  o+=`<rect x="${X(q.x0)}" y="${Y(q.y0)}" width="${(q.x1-q.x0)*sc}" height="${(q.y1-q.y0)*sc}" fill="${col[i%col.length]}" fill-opacity=".75" stroke="#333" stroke-width="2"/>`;
+  q.rects.forEach(([a,b,c,d])=>{a=Math.max(a,q.x0);b=Math.max(b,q.y0);c=Math.min(c,q.x1);d=Math.min(d,q.y1);if(c>a&&d>b)o+=`<rect x="${X(a)}" y="${Y(b)}" width="${Math.max(1.5,(c-a)*sc)}" height="${Math.max(1.5,(d-b)*sc)}" fill="#333"/>`});
+  const cx=X((q.x0+q.x1)/2),cy=Y((q.y0+q.y1)/2);
+  o+=`<circle cx="${cx}" cy="${cy}" r="26" fill="#fff" stroke="#222" stroke-width="2.5"/><text x="${cx}" y="${cy+11}" text-anchor="middle" font-size="32" font-weight="bold" fill="#222">${esc(q.name.replace('Teil ',''))}</text>`+(pn[qi]?`<text x="${cx}" y="${cy+48}" text-anchor="middle" font-size="15" fill="#333">Druck ${pn[qi]}</text>`:'')});
+ o+=`<text x="${X(v.L/2)}" y="${Y(0)-8}" text-anchor="middle" font-size="15" fill="#555">${esc(fmt(v.L))} mm</text><text transform="translate(${X(0)-10},${Y(v.W/2)}) rotate(-90)" text-anchor="middle" font-size="15" fill="#555">${esc(fmt(v.W))} mm</text>`;
+ const ly=Y(v.W)+40;
+ types.forEach((t,i)=>{const lx=m+(i%2)*Math.max(330,(Wd-2*m)/2),yy=ly+Math.floor(i/2)*34;
+  o+=`<rect x="${lx}" y="${yy-18}" width="24" height="24" fill="${col[i%col.length]}" stroke="#333"/><text x="${lx+34}" y="${yy}" font-size="17" fill="#222"><tspan font-weight="bold">${esc(t.name)}</tspan> · ${t.n}× · ${esc(t.frameOnly?'Rahmen um freie Fläche':t.desc.replace(/^(\S+ × \S+)/,'$1 Fächer'))}</text>`});
+ return o+`<text x="${m}" y="${Ht-14}" font-size="13" fill="#777">Schnapskisten Generator · Hannes Metzner · Metzner Laser</text></svg>`;
+}
+function svgPng(sv){return new Promise((ok,no)=>{const im=new Image();im.onload=()=>{try{const cv=document.createElement('canvas');cv.width=im.width;cv.height=im.height;cv.getContext('2d').drawImage(im,0,0);
+  cv.toBlob(b=>b?b.arrayBuffer().then(a=>ok(new Uint8Array(a)),no):no(),'image/png')}catch(e){no(e)}};im.onerror=no;im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(sv)})}
 let dl=null;
 $('dlb').addEventListener('click',async()=>{
  const m=$('msg');m.textContent='';if(!plan||!plan.best)return;
@@ -379,16 +446,26 @@ $('dlb').addEventListener('click',async()=>{
   ?types.map(t=>({name:`${t.name} ${t.desc.replace(' × ','x')} (${t.n}x drucken).stl`,data:stl(tris(t.g))}))
   :plates.map((pl,i)=>({name:`Druck ${i+1} von ${plates.length}.stl`,data:stl(pl.items.flatMap(it=>tris(it.g,it.x,it.y,it.rot)))}));
  const plan_txt=plates.map((pl,i)=>`Druck ${i+1}: `+pl.items.map(it=>it.name+(it.rot?' (gedreht)':'')).join(', ')).join('\n');
- const txt=`Schnapskisten Generator\n\nKiste innen: ${r(v.L)} x ${r(v.W)} mm, Hoehe ${r(v.H)} mm\nFach: ${r(c)} mm, Wand ${r(v.wall)} mm, Rasterhoehe ${r(v.rh)} mm, Aussenrand: ${plan.open?'offen':'geschlossen'}\n\n`+types.map(t=>`${t.name}: ${t.frameOnly?'Rahmen (leerer Bereich)':t.desc.replace(' × ',' x ')+' Faecher'}, ${r(t.sx)} x ${r(t.sy)} mm, ${t.n}x, ca. ${Math.round(t.gr)} g`).join('\n')+`\n\nDruckplan (${plates.length} Drucke, Bett ${r(v.bx)} x ${r(v.by)} mm, Teile schon richtig angeordnet):\n`+plan_txt+
-  `\n\nTeile so in die Kiste legen wie in der Vorschau (Buchstaben A, B, ... stehen in der Vorschau).`+`\n\nPlatz fuer ${plan.best.C*plan.best.R} Kurze. Das Raster reicht bis an die Kistenwaende (Stege) und kann nicht verrutschen.\nDruck: so wie es ist aufs Bett legen, keine Stuetzen, Brim empfohlen.\n\n---\nSchnapskisten Generator von Hannes Metzner\nGravierte Schnapskisten und mehr: Metzner Laser - https://hannes161105.github.io/metzner.laser/\n`;
+ const txt=`Schnapskisten Generator\n\nKiste innen: ${r(v.L)} x ${r(v.W)} mm, Hoehe ${r(v.H)} mm\nFach: ${r(c)} mm, Wand ${r(v.wall)} mm, Rasterhoehe ${r(v.rh)} mm, Aussenrand: ${plan.open?'offen':'geschlossen'}\n\n`+types.map(t=>`${t.name}: ${t.frameOnly?'Rahmen (leerer Bereich)':t.desc.replace(/^(\S+) × (\S+)/,'$1 x $2 Faecher')}, ${r(t.sx)} x ${r(t.sy)} mm, ${t.n}x, ca. ${Math.round(t.gr)} g`).join('\n')+`\n\nDruckplan (${plates.length} Drucke, Bett ${r(v.bx)} x ${r(v.by)} mm, Teile schon richtig angeordnet):\n`+plan_txt+
+  `\n\nTeile so in die Kiste legen wie auf dem Bild Anordnung.png (Buchstaben A, B, ...).`+`\n\nPlatz fuer ${plan.count} Kurze. Das Raster reicht bis an die Kistenwaende (Stege) und kann nicht verrutschen.\nDruck: so wie es ist aufs Bett legen, keine Stuetzen, Brim empfohlen.\n\n---\nSchnapskisten Generator von Hannes Metzner\nGravierte Schnapskisten und mehr: Metzner Laser - https://hannes161105.github.io/metzner.laser/\n`;
  files.push({name:'LIESMICH.txt',data:new TextEncoder().encode(txt)});
+ try{const sv=layoutSVG();files.push(await svgPng(sv).then(d=>({name:'Anordnung.png',data:d})).catch(()=>({name:'Anordnung.svg',data:new TextEncoder().encode(sv)})))}catch(e){}
  const blob=zip(files),name=`Schnapskiste Raster ${Math.round(v.L)}x${Math.round(v.W)}.zip`;
  if(!dl){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);m.textContent='Download gestartet.';return}
  try{await dl.save({filename:name,data:blob});m.textContent='Gespeichert.'}
  catch(e){m.textContent=e&&e.code==='declined'?'Abgebrochen.':(e&&e.code==='rate_limited'?'Kurz warten und nochmal klicken.':'Download hat nicht geklappt.')}
 });
-document.querySelectorAll('[data-p]').forEach(b=>b.addEventListener('click',()=>{const p=P[b.dataset.p];for(const k in p)$(k).value=p[k];render()}));
-$('f').addEventListener('input',render);$('f').addEventListener('submit',e=>e.preventDefault());
+document.querySelectorAll('[data-p]').forEach(b=>b.addEventListener('click',()=>{custom=null;const p=P[b.dataset.p];for(const k in p)$(k).value=p[k];render()}));
+$('f').addEventListener('input',e=>{if(e.target&&['anz','pos'].includes(e.target.id))custom=null;render()});
+$('rst').addEventListener('click',()=>{custom=null;render()});
+$('pic').addEventListener('click',e=>{if(!plan||!plan.full)return;const {v,c,full}=plan,r=$('pic').getBoundingClientRect();
+ const x=(e.clientX-r.left-view.ox)/view.sc-12,y=(e.clientY-r.top-view.oy)/view.sc-12;
+ const bx=bands(full.X,v.L,v.gap,c),by=bands(full.Y,v.W,v.gap,c),xs=bx.B.filter(b=>b.cell>=0),ys=by.B.filter(b=>b.cell>=0);
+ const ci=xs.find(b=>x>=b.lo-0.5&&x<=b.hi+0.5),cj=ys.find(b=>y>=b.lo-0.5&&y<=b.hi+0.5);if(!ci||!cj)return;
+ if(!custom||custom.sig!==gridSig(v)){const used=new Set(),mid=b=>(b.lo+b.hi)/2,nr=(L,z)=>L.reduce((a,b)=>Math.abs(mid(b)-z)<Math.abs(mid(a)-z)?b:a);
+  (plan.bottles||[]).forEach(([a,b])=>used.add(nr(xs,a).cell+','+nr(ys,b).cell));
+  const fr=new Set();xs.forEach(a=>ys.forEach(b=>{const k=a.cell+','+b.cell;if(!used.has(k))fr.add(k)}));custom={sig:gridSig(v),free:fr}}
+ const k=ci.cell+','+cj.cell;custom.free.has(k)?custom.free.delete(k):custom.free.add(k);render()});$('f').addEventListener('submit',e=>e.preventDefault());
 const ro=new ResizeObserver(draw);ro.observe($('pic'));
 render();
 (async()=>{try{if(window.claude&&claude.use){dl=await claude.use('downloads')}}catch(e){}})();
