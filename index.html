@@ -114,10 +114,10 @@ td.n,th.n{text-align:right;white-space:nowrap}
 <script>
 {
 const ids=['out','anz','pos','L','W','H','form','B','FH','tol','wall','rh','rand','gap','bx','by'];
-const P={hubi:{form:8,B:25.2,FH:95,tol:0.7},rund:{form:0,B:26.5,FH:90,tol:0.4}};
-const DEF={out:'plates',anz:'',pos:'r',L:268,W:171,H:126,form:8,B:25.2,FH:95,tol:0.7,wall:0.8,rh:20,rand:'offen',gap:0.5,bx:220,by:220};
+const P={hubi:{form:8,B:26.8,FH:95,tol:0.5},rund:{form:0,B:26.5,FH:90,tol:0.4}};
+const DEF={out:'plates',anz:'',pos:'r',L:271,W:171,H:126,form:8,B:26.8,FH:95,tol:0.5,wall:0.8,rh:20,rand:'offen',gap:0.5,bx:220,by:220};
 const $=id=>document.getElementById(id);
-let st={...DEF};try{const s=JSON.parse(localStorage.getItem('kurzeGen3')||'null');if(s)st={...DEF,...s}}catch(e){}
+let st={...DEF};try{const s=JSON.parse(localStorage.getItem('kurzeGen4')||'null');if(s)st={...DEF,...s}}catch(e){}
 ids.forEach(k=>{$(k).value=st[k]});
 const num=k=>{if(k==='anz'){const n=parseInt($(k).value,10);return n>0?n:''}if(k==='out')return $(k).value==='parts'?'parts':'plates';if(k==='pos')return['l','r','t','b','mv','mh','m'].includes($(k).value)?$(k).value:'r';if(k==='rand')return $(k).value==='zu'?'zu':'offen';const v=parseFloat($(k).value);return isFinite(v)?v:DEF[k]};
 const fmt=(v,d=1)=>v.toLocaleString('de-DE',{maximumFractionDigits:d,minimumFractionDigits:0});
@@ -369,7 +369,7 @@ function draw(){
 }
 function render(){
  compute();const {best,v,c,open,max,want}=plan;
- try{const s={};ids.forEach(k=>s[k]=num(k));localStorage.setItem('kurzeGen3',JSON.stringify(s))}catch(e){}
+ try{const s={};ids.forEach(k=>s[k]=num(k));localStorage.setItem('kurzeGen4',JSON.stringify(s))}catch(e){}
  if(!best){$('rst').hidden=true;$('total').innerHTML='0<small>Kurze</small>';$('facts').innerHTML='<span class="warn">Passt nicht: Kiste zu klein oder Druckbett zu klein.</span>';$('parts').innerHTML='';$('dlb').disabled=true;draw();return}
  const {types,plates,P}=parts(),up=best.C*best.R,tot=up,g=types.reduce((a,t)=>a+t.gr*t.n,0);
  $('total').innerHTML=`${plan.count}<small>Kurze</small>`;$('rst').hidden=!best.custom;
